@@ -1,0 +1,216 @@
+"""
+Subtitles Configuration
+Налаштування субтитрів для відео
+"""
+
+# ============================================================================
+# ОСНОВНІ НАЛАШТУВАННЯ
+# ============================================================================
+
+# Чи додавати субтитри взагалі
+ENABLE_SUBTITLES = True
+
+# Чи додавати анімацію (karaoke-style підсвічування слів)
+ENABLE_ANIMATION = True
+
+# Чи додавати субтитри на голосове інтро
+SUBTITLES_ON_INTRO = True
+
+# ============================================================================
+# ШРИФТ
+# ============================================================================
+
+FONT_FAMILY = 'Arial'  # Arial, Helvetica, Impact, Courier, Times-New-Roman
+FONT_SIZE = 50  # Розмір шрифту в пікселях
+FONT_WEIGHT = 'bold'  # 'normal' або 'bold'
+
+# ============================================================================
+# КОЛЬОРИ
+# ============================================================================
+
+# Колір тексту (до підсвічування)
+TEXT_COLOR = 'white'
+
+# Колір підсвіченого тексту (як маркером)
+HIGHLIGHT_COLOR = 'yellow'  # yellow, orange, lime, cyan, magenta
+
+# Колір обводки (stroke)
+STROKE_COLOR = 'black'
+STROKE_WIDTH = 3
+
+# Прозорість (0.0 - повністю прозорий, 1.0 - непрозорий)
+TEXT_OPACITY = 1.0
+
+# ============================================================================
+# ПОЗИЦІЯ НА ЕКРАНІ
+# ============================================================================
+
+# Preset позиції: 'top', 'center', 'bottom', 'custom'
+POSITION_PRESET = 'bottom'
+
+# Якщо POSITION_PRESET = 'custom', використовуйте ці значення:
+# CUSTOM_POSITION = ('center', 100)  # (horizontal, vertical) в пікселях від краю
+# horizontal: 'left', 'center', 'right' або число
+# vertical: 'top', 'center', 'bottom' або число
+
+# Відступи від країв (в пікселях)
+MARGIN_TOP = 100
+MARGIN_BOTTOM = 100
+MARGIN_LEFT = 50
+MARGIN_RIGHT = 50
+
+# ============================================================================
+# РОЗМІРИ ТА РОЗТАШУВАННЯ
+# ============================================================================
+
+# Максимальна ширина тексту (в пікселях, або None для авто)
+MAX_WIDTH = 1000
+
+# Вирівнювання тексту ('left', 'center', 'right')
+TEXT_ALIGN = 'center'
+
+# Кількість рядків одночасно (1-3)
+MAX_LINES = 2
+
+# Міжрядковий інтервал
+LINE_SPACING = 1.2
+
+# ============================================================================
+# АНІМАЦІЯ
+# ============================================================================
+
+# Стиль анімації: 'word' (по словам) або 'character' (по буквам)
+ANIMATION_STYLE = 'word'
+
+# Швидкість анімації (секунди на слово/букву)
+ANIMATION_SPEED = 0.3
+
+# Ефект появи: 'fade' (плавно), 'instant' (миттєво), 'slide' (з боку)
+APPEAR_EFFECT = 'fade'
+
+# Тривалість ефекту появи (секунди)
+APPEAR_DURATION = 0.2
+
+# ============================================================================
+# ТІНЬ ТА ЕФЕКТИ
+# ============================================================================
+
+# Чи додавати тінь
+ENABLE_SHADOW = True
+
+# Налаштування тіні
+SHADOW_OFFSET_X = 2  # Зміщення тіні по X
+SHADOW_OFFSET_Y = 2  # Зміщення тіні по Y
+SHADOW_BLUR = 5      # Розмиття тіні
+SHADOW_COLOR = 'rgba(0,0,0,0.8)'
+
+# Чи додавати фон під текст
+ENABLE_BACKGROUND = False
+
+# Колір фону під текстом
+BACKGROUND_COLOR = 'rgba(0,0,0,0.5)'  # Напівпрозорий чорний
+BACKGROUND_PADDING = 10  # Відступ фону від тексту
+
+# ============================================================================
+# PRESETS (ШВИДКІ НАЛАШТУВАННЯ)
+# ============================================================================
+
+PRESETS = {
+    'tiktok': {
+        'POSITION_PRESET': 'center',
+        'FONT_SIZE': 80,
+        'TEXT_COLOR': 'white',
+        'HIGHLIGHT_COLOR': 'yellow',
+        'STROKE_WIDTH': 4,
+        'ENABLE_ANIMATION': True,
+        'MAX_LINES': 2,
+        'ENABLE_SHADOW': True
+    },
+    'youtube_shorts': {
+        'POSITION_PRESET': 'bottom',
+        'FONT_SIZE': 70,
+        'TEXT_COLOR': 'white',
+        'HIGHLIGHT_COLOR': 'yellow',
+        'STROKE_WIDTH': 3,
+        'ENABLE_ANIMATION': True,
+        'MAX_LINES': 2,
+        'MARGIN_BOTTOM': 150
+    },
+    'instagram_reels': {
+        'POSITION_PRESET': 'center',
+        'FONT_SIZE': 75,
+        'TEXT_COLOR': 'white',
+        'HIGHLIGHT_COLOR': 'orange',
+        'STROKE_WIDTH': 3,
+        'ENABLE_ANIMATION': True,
+        'MAX_LINES': 1,
+        'ENABLE_BACKGROUND': True
+    },
+    'minimal': {
+        'POSITION_PRESET': 'bottom',
+        'FONT_SIZE': 60,
+        'TEXT_COLOR': 'white',
+        'HIGHLIGHT_COLOR': 'white',
+        'STROKE_WIDTH': 2,
+        'ENABLE_ANIMATION': False,
+        'ENABLE_SHADOW': False,
+        'ENABLE_BACKGROUND': False
+    }
+}
+
+# Активний preset (або None для ручних налаштувань)
+ACTIVE_PRESET = 'youtube_shorts'
+
+# ============================================================================
+# ФУНКЦІЯ ДЛЯ ОТРИМАННЯ ПОЗИЦІЇ
+# ============================================================================
+
+def get_position(video_width=1080, video_height=1920):
+    """
+    Повертає позицію субтитрів на основі preset або custom налаштувань
+
+    Returns:
+        tuple: (horizontal, vertical) позиція для moviepy
+    """
+    preset = POSITION_PRESET
+
+    if preset == 'top':
+        return ('center', MARGIN_TOP)
+    elif preset == 'center':
+        return ('center', 'center')
+    elif preset == 'bottom':
+        return ('center', video_height - MARGIN_BOTTOM)
+    elif preset == 'custom':
+        return CUSTOM_POSITION if 'CUSTOM_POSITION' in globals() else ('center', 'center')
+    else:
+        return ('center', video_height - MARGIN_BOTTOM)
+
+# ============================================================================
+# ФУНКЦІЯ ДЛЯ ЗАСТОСУВАННЯ PRESET
+# ============================================================================
+
+def apply_preset(preset_name):
+    """
+    Застосовує preset налаштування
+
+    Args:
+        preset_name: Назва preset ('tiktok', 'youtube_shorts', 'instagram_reels', 'minimal')
+    """
+    if preset_name not in PRESETS:
+        print(f"⚠️ Preset '{preset_name}' не знайдено. Доступні: {list(PRESETS.keys())}")
+        return
+
+    preset = PRESETS[preset_name]
+
+    # Оновлюємо глобальні змінні
+    globals().update(preset)
+
+    print(f"✅ Застосовано preset: {preset_name}")
+
+# ============================================================================
+# ІНІЦІАЛІЗАЦІЯ
+# ============================================================================
+
+# Автоматично застосувати активний preset при імпорті
+if ACTIVE_PRESET:
+    apply_preset(ACTIVE_PRESET)
