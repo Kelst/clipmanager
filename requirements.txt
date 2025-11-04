@@ -18,8 +18,25 @@ tqdm>=4.66.1
 requests>=2.31.0
 numpy>=1.24.0
 
-# Audio processing (NEW!)
+# Audio processing
 pydub>=0.25.1
 
-# Data handling (NEW!)
+# Data handling
 python-dateutil>=2.8.2
+
+# ========================
+# NEW FEATURES (2024)
+# ========================
+
+# Sentiment Analysis (для smart emoji reactions)
+vaderSentiment>=3.3.2
+
+# Image processing (для thumbnail generation)
+Pillow>=10.0.0
+
+# Emoji rendering (для кольорових emoji в відео)
+emoji<2.0.0  # Важливо: pilmoji несумісний з emoji>=2.0
+pilmoji>=2.0.0
+
+# Language detection (для multi-language support)
+langdetect>=1.0.9

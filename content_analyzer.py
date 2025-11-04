@@ -24,20 +24,12 @@ TRANSCRIPT:
 
 VIDEO DURATION: {duration} seconds
 
-For each engaging moment, consider:
-1. **Emotional peaks** - moments of excitement, surprise, humor, shock
-2. **Valuable insights** - aha moments, useful tips, interesting facts
-3. **Storytelling hooks** - compelling narratives, cliffhangers, reveals
-4. **Quotable phrases** - memorable lines, zingers, viral-worthy statements
-5. **Conflict/tension** - disagreements, challenges, dramatic moments
-6. **Entertainment value** - jokes, funny reactions, unexpected twists
-
-SCORING CRITERIA (rate each moment 1-10):
-- **Viral potential**: How likely to get shares/saves
-- **Hook strength**: How quickly it grabs attention
-- **Retention**: How well it keeps viewers watching
-- **Emotional impact**: How strongly it makes people feel
-- **Clarity**: How easy to understand without context
+SCORING CRITERIA (rate 1-10 each):
+- viral_potential: shareability
+- hook_strength: attention-grabbing
+- retention: keeps watching
+- emotional_impact: makes people feel
+- clarity: standalone value
 
 Return a JSON array of the TOP {max_clips} moments, ordered by total score (highest first).
 
@@ -56,21 +48,16 @@ Each moment should have this structure:
         "emotional_impact": <1-10>,
         "clarity": <1-10>
     }},
-    "total_score": <sum of all scores>,
-    "key_phrases": ["<memorable phrase 1>", "<phrase 2>"],
-    "suggested_intro": "<2 sentence hook for this clip>",
-    "cta_suggestion": "<call to action for end of clip>"
+    "total_score": <sum of all scores>
 }}
 
-IMPORTANT RULES:
-- Clips should be 15-60 seconds long (prefer 20-45s for best engagement)
-- Each clip must be self-contained and make sense without context
-- Look for natural pauses or transitions for clean cut points
-- Avoid cutting mid-sentence or mid-thought
-- Prioritize moments that work WITHOUT seeing what came before
-- Consider platform algorithms favor: pattern interrupts, curiosity gaps, strong hooks
+RULES:
+- 15-60s clips (prefer 20-45s)
+- Self-contained, no context needed
+- Natural cut points only
+- No mid-sentence cuts
 
-Return ONLY valid JSON, no markdown formatting or explanations."""
+Return ONLY valid JSON array, no markdown."""
 
     PAUSE_DETECTION_PROMPT = """Analyze this transcript segment and identify natural CUT POINTS (pauses, transitions, sentence endings).
 

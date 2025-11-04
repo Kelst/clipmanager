@@ -152,7 +152,7 @@ class ClaudeModel:
         try:
             response = self.client.messages.create(
                 model=self.model_name,
-                max_tokens=500,
+                max_tokens=2000,  # Збільшено з 500 до 2000 для повних JSON відповідей
                 temperature=temperature,
                 system=system_prompt,
                 messages=[

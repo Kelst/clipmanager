@@ -1,0 +1,53 @@
+{
+  "_comment": "Metadata для royalty-free треків. Додавайте інфо про кожний трек тут.",
+  "_structure": {
+    "path/to/track.mp3": {
+      "name": "Track Name",
+      "duration": 120,
+      "bpm": 140,
+      "tags": ["tag1", "tag2"],
+      "author": "Artist Name",
+      "license": "CC0 / CC BY / etc",
+      "source": "URL where downloaded"
+    }
+  },
+  "examples": {
+    "upbeat/energetic-rock.mp3": {
+      "name": "Energetic Rock",
+      "duration": 180,
+      "bpm": 140,
+      "tags": ["rock", "energy", "motivation", "upbeat"],
+      "author": "Example Artist",
+      "license": "CC0",
+      "source": "https://pixabay.com/music/"
+    },
+    "chill/calm-piano.mp3": {
+      "name": "Calm Piano",
+      "duration": 150,
+      "bpm": 80,
+      "tags": ["piano", "calm", "peaceful", "ambient"],
+      "author": "Example Artist",
+      "license": "CC0",
+      "source": "https://pixabay.com/music/"
+    },
+    "epic/cinematic-trailer.mp3": {
+      "name": "Cinematic Trailer",
+      "duration": 120,
+      "bpm": 100,
+      "tags": ["epic", "cinematic", "dramatic", "orchestral"],
+      "author": "Example Artist",
+      "license": "CC BY",
+      "source": "https://freemusicarchive.org/"
+    },
+    "funny/ukulele-fun.mp3": {
+      "name": "Ukulele Fun",
+      "duration": 90,
+      "bpm": 110,
+      "tags": ["funny", "ukulele", "happy", "quirky"],
+      "author": "Example Artist",
+      "license": "CC0",
+      "source": "https://pixabay.com/music/"
+    }
+  },
+  "user_tracks": {}
+}

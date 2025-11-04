@@ -671,6 +671,147 @@ class ClipsAgent:
             except:
                 return False
 
+    def generate_thumbnail_for_clip(self, video_path, transcript_segment: str, clip_number: int, original_video_path=None, clip_start_time=None):
+        """
+        Генерує thumbnail для кліпу з AI текстом
+
+        Args:
+            video_path: Шлях до фінального відео (з субтитрами)
+            transcript_segment: Сегмент транскрипту
+            clip_number: Номер кліпу
+            original_video_path: Шлях до ОРИГІНАЛЬНОГО відео БЕЗ субтитрів
+            clip_start_time: Час початку кліпу (для витягу кадру з оригіналу)
+        """
+        try:
+            from subtitles_config import ENABLE_THUMBNAIL_GENERATION
+            if not ENABLE_THUMBNAIL_GENERATION:
+                return None
+
+            cprint("\n🖼️ Generating viral thumbnail...", "cyan")
+
+            from thumbnail_generator import ThumbnailGenerator
+            from thumbnail_ai_text import generate_viral_thumbnail_text
+
+            viral_text = generate_viral_thumbnail_text(
+                content=transcript_segment[:500],
+                platform='youtube_shorts',
+                style='shocking',
+                max_length=35
+            )
+
+            cprint(f"   💬 AI Text: {viral_text}", "yellow")
+
+            gen = ThumbnailGenerator()
+
+            # Якщо є оригінальне відео - беремо кадр з нього (БЕЗ субтитрів)
+            if original_video_path and clip_start_time is not None:
+                frame = gen.extract_frame_from_video(str(original_video_path), timestamp=clip_start_time + 2)  # +2s від початку кліпу
+            else:
+                # Fallback - беремо з фінального відео (може мати субтитри)
+                frame = gen.extract_frame_from_video(str(video_path), timestamp=None)
+            thumbnail = gen.create_thumbnail(
+                image=frame,
+                text=viral_text,
+                platform='youtube_shorts',
+                template='explosive'
+            )
+
+            thumbnail_path = video_path.parent / f"{video_path.stem}_thumbnail.jpg"
+            gen.save_thumbnail(thumbnail, str(thumbnail_path))
+
+            cprint(f"   ✅ Thumbnail: {thumbnail_path.name}", "green")
+            return thumbnail_path
+
+        except Exception as e:
+            cprint(f"   ⚠️ Thumbnail failed: {e}", "yellow")
+            return None
+
+    def add_background_music_to_clip(self, video_path, transcript_segment=""):
+        """
+        Додає фонову музику на основі sentiment аналізу
+
+        Args:
+            video_path: Шлях до відео
+            transcript_segment: Текст транскрипту для аналізу настрою
+        """
+        try:
+            from subtitles_config import ENABLE_BACKGROUND_MUSIC, BACKGROUND_MUSIC_MODE, BACKGROUND_MUSIC_VOLUME
+            if not ENABLE_BACKGROUND_MUSIC or BACKGROUND_MUSIC_MODE == 'off':
+                return None
+
+            cprint("\n🎵 Adding background music...", "cyan")
+
+            from music_manager import MusicManager
+            from moviepy import VideoFileClip, AudioFileClip, CompositeAudioClip
+
+            manager = MusicManager()
+
+            # Визначаємо mood на основі режиму
+            if BACKGROUND_MUSIC_MODE == 'auto' and transcript_segment:
+                # Автоматичний аналіз sentiment
+                try:
+                    from sentiment_analyzer import SentimentAnalyzer
+                    analyzer = SentimentAnalyzer()
+
+                    # Аналізуємо текст
+                    sentiment = analyzer.analyze_text(transcript_segment)
+
+                    # Конвертуємо в mood_data для music_manager
+                    mood_data = {
+                        'dominant_emotion': sentiment.get('dominant_emotion', 'neutral'),
+                        'overall_sentiment': sentiment.get('overall_sentiment', 'neutral'),
+                        'avg_virality_score': sentiment.get('engagement_score', 5.0),
+                        'top_keywords': sentiment.get('keywords', [])
+                    }
+
+                    cprint(f"   📊 Sentiment: {mood_data['dominant_emotion']} (score: {mood_data['avg_virality_score']})", "yellow")
+
+                except Exception as e:
+                    cprint(f"   ⚠️  Sentiment analysis failed: {e}, using default", "yellow")
+                    mood_data = {'dominant_emotion': 'excitement', 'avg_virality_score': 8.0, 'top_keywords': []}
+
+            elif BACKGROUND_MUSIC_MODE in ['upbeat', 'chill', 'epic', 'funny']:
+                # Ручний вибір категорії через конфіг
+                mood_mapping = {
+                    'upbeat': {'dominant_emotion': 'excitement', 'avg_virality_score': 8},
+                    'chill': {'dominant_emotion': 'neutral', 'avg_virality_score': 5},
+                    'epic': {'dominant_emotion': 'fear', 'avg_virality_score': 7},
+                    'funny': {'dominant_emotion': 'joy', 'top_keywords': ['funny']}
+                }
+                mood_data = mood_mapping.get(BACKGROUND_MUSIC_MODE, mood_mapping['upbeat'])
+                cprint(f"   ⚙️  Manual mode: {BACKGROUND_MUSIC_MODE}", "yellow")
+
+            else:
+                # Fallback на excitement
+                mood_data = {'dominant_emotion': 'excitement', 'avg_virality_score': 8.0, 'top_keywords': []}
+
+            music_track = manager.select_track_by_mood(mood_data)
+
+            if not music_track or not Path(music_track).exists():
+                cprint("   ⚠️ No music", "yellow")
+                return None
+
+            cprint(f"   🎵 {Path(music_track).name}", "green")
+
+            video = VideoFileClip(str(video_path))
+            music = AudioFileClip(music_track).with_duration(video.duration).with_volume_scaled(BACKGROUND_MUSIC_VOLUME)
+
+            final_audio = CompositeAudioClip([video.audio, music]) if video.audio else music
+            video = video.with_audio(final_audio)
+
+            temp_path = video_path.parent / f"{video_path.stem}_temp.mp4"
+            video.write_videofile(str(temp_path), codec='libx264', audio_codec='aac', preset='fast', logger=None)
+
+            import shutil
+            shutil.move(str(temp_path), str(video_path))
+
+            cprint(f"   ✅ Music added!", "green")
+            return video_path
+
+        except Exception as e:
+            cprint(f"   ⚠️ Music failed: {e}", "yellow")
+            return None
+
     def run(self):
         """Main processing loop"""
         mode_name = "📱 YouTube Shorts" if SHORTS_MODE else "🎬 Regular Clips"
@@ -790,6 +931,14 @@ class ClipsAgent:
                                                             shutil.move(str(temp_subs_path), str(output_path))
                                                             cprint(f"✨ Added subtitles to clip {i}", "green")
 
+                                                            # Генеруємо thumbnail з AI текстом (з оригінального відео БЕЗ субтитрів)
+                                                            self.generate_thumbnail_for_clip(output_path, transcript_segment, i,
+                                                                                            original_video_path=video_path,
+                                                                                            clip_start_time=clip['start_time'])
+
+                                                            # Додаємо background music з динамічним sentiment
+                                                            self.add_background_music_to_clip(output_path, transcript_segment)
+
                                             else:
                                                 cprint(f"❌ Failed to merge voice with clip {i}", "red")
                                         else:
@@ -811,6 +960,15 @@ class ClipsAgent:
                                                     import shutil
                                                     shutil.move(str(temp_subs_path), str(output_path))
                                                     cprint(f"✨ Added subtitles to clip {i}", "green")
+
+                                                    # Генеруємо thumbnail з AI текстом (з оригінального відео БЕЗ субтитрів)
+                                                    self.generate_thumbnail_for_clip(output_path, transcript_segment, i,
+                                                                                    original_video_path=video_path,
+                                                                                    clip_start_time=clip['start_time'])
+
+                                                    # Додаємо background music з динамічним sentiment
+                                                    self.add_background_music_to_clip(output_path, transcript_segment)
+
                                     else:
                                         cprint(f"❌ Failed to create clip {i}", "red")
                         else:
@@ -829,6 +987,16 @@ class ClipsAgent:
                                             import shutil
                                             shutil.move(str(temp_subs_path), str(output_path))
                                             cprint(f"✨ Added subtitles to clip {i}", "green")
+
+                                            # Генеруємо thumbnail з AI текстом (з оригінального відео БЕЗ субтитрів)
+                                            transcript_segment = clip.get('content', '')
+                                            self.generate_thumbnail_for_clip(output_path, transcript_segment, i,
+                                                                            original_video_path=video_path,
+                                                                            clip_start_time=clip['start_time'])
+
+                                            # Додаємо background music з динамічним sentiment
+                                            self.add_background_music_to_clip(output_path, transcript_segment)
+
                             else:
                                 cprint(f"❌ Failed to create clip {i}", "red")
 

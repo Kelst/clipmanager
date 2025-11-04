@@ -3,12 +3,22 @@ Visual Effects - Покращені візуальні ефекти для ві�
 
 Цей модуль містить різні стилі анімації субтитрів та візуальні hooks
 для створення більш engaging контенту.
+
+Оновлено: Додано sentiment-based emoji reactions для розумного вибору емоджі
 """
 
 from moviepy import TextClip, ColorClip, CompositeVideoClip, ImageClip
 import numpy as np
 from typing import List, Dict, Tuple, Optional
 import subtitles_config as config
+
+# Sentiment analyzer для розумного вибору емоджі
+try:
+    from sentiment_analyzer import get_analyzer
+    SENTIMENT_AVAILABLE = True
+except ImportError:
+    SENTIMENT_AVAILABLE = False
+    print("⚠️  sentiment_analyzer not available. Using basic emoji selection.")
 
 
 # ========================
@@ -522,6 +532,172 @@ def get_subtitle_style(style_name: str):
     return styles.get(style_name.lower())
 
 
+# ========================
+# SMART EMOJI REACTIONS
+# ========================
+
+def create_smart_emoji_reactions(transcript: List[Dict], video_width: int = 1080,
+                                  video_height: int = 1920, min_intensity: float = 0.5,
+                                  max_emojis: int = 5) -> List[TextClip]:
+    """
+    Автоматично створює emoji reactions на основі sentiment аналізу транскрипту
+
+    Це РОЗУМНА версія emoji reactions - аналізує емоції та автоматично
+    вибирає найкращі моменти та відповідні емоджі.
+
+    Args:
+        transcript: Транскрипт з timestamps [{'text': ..., 'start': ..., 'end': ...}]
+        video_width: Ширина відео
+        video_height: Висота відео
+        min_intensity: Мінімальна інтенсивність емоції для показу (0.0-1.0)
+        max_emojis: Максимальна кількість emoji reactions
+
+    Returns:
+        Список emoji clips
+
+    Example:
+        >>> transcript = [
+        ...     {'text': 'This is mind-blowing!', 'start': 2.0, 'end': 4.0},
+        ...     {'text': 'I made $10,000', 'start': 5.0, 'end': 7.0}
+        ... ]
+        >>> emoji_clips = create_smart_emoji_reactions(transcript)
+        >>> # Автоматично створить 🤯 на 2.0s та 💰 на 5.0s
+    """
+    if not SENTIMENT_AVAILABLE:
+        print("⚠️  Sentiment analyzer not available. Cannot create smart emojis.")
+        return []
+
+    emoji_clips = []
+
+    # Отримуємо analyzer
+    analyzer = get_analyzer()
+
+    # Знаходимо емоційні моменти
+    moments = analyzer.find_emoji_moments(transcript, min_intensity=min_intensity)
+
+    # Сортуємо за intensity (найсильніші емоції першими)
+    moments = sorted(moments, key=lambda m: m['intensity'], reverse=True)
+
+    # Беремо топ N моментів
+    top_moments = moments[:max_emojis]
+
+    # Створюємо emoji clip для кожного моменту
+    for moment in top_moments:
+        emoji_clip = create_emoji_reaction(
+            emoji=moment['emoji'],
+            timestamp=moment['timestamp'],
+            duration=1.5,  # Трохи довше для кращої видимості
+            video_width=video_width,
+            video_height=video_height
+        )
+        emoji_clips.append(emoji_clip)
+
+    return emoji_clips
+
+
+def get_emoji_for_keywords(text: str, default_emoji: str = '👀') -> str:
+    """
+    Отримує відповідний emoji для тексту на основі keywords та sentiment
+
+    Args:
+        text: Текст для аналізу
+        default_emoji: Emoji за замовчуванням якщо нічого не знайдено
+
+    Returns:
+        Emoji символ
+
+    Example:
+        >>> emoji = get_emoji_for_keywords("This is mind-blowing!")
+        >>> print(emoji)  # 🤯
+    """
+    if not SENTIMENT_AVAILABLE:
+        return default_emoji
+
+    analyzer = get_analyzer()
+    emojis = analyzer.get_emoji_for_text(text, top_n=1)
+
+    return emojis[0] if emojis else default_emoji
+
+
+def analyze_transcript_emotions(transcript: List[Dict]) -> Dict:
+    """
+    Аналізує емоційний профіль всього транскрипту
+
+    Корисно для:
+    - Підбору музики (mood-based music selection)
+    - Визначення overall tone відео
+    - Оптимізації title/description
+
+    Args:
+        transcript: Транскрипт з текстом
+
+    Returns:
+        {
+            'overall_sentiment': 'positive' | 'negative' | 'neutral',
+            'dominant_emotion': 'excitement' | 'joy' | ...,
+            'avg_virality_score': float,
+            'emotional_moments': int,
+            'top_keywords': [str]
+        }
+
+    Example:
+        >>> emotions = analyze_transcript_emotions(transcript)
+        >>> if emotions['dominant_emotion'] == 'excitement':
+        ...     select_upbeat_music()
+    """
+    if not SENTIMENT_AVAILABLE:
+        return {
+            'overall_sentiment': 'neutral',
+            'dominant_emotion': 'neutral',
+            'avg_virality_score': 5.0,
+            'emotional_moments': 0,
+            'top_keywords': []
+        }
+
+    analyzer = get_analyzer()
+
+    # Об'єднуємо весь текст
+    full_text = ' '.join([seg.get('text', '') for seg in transcript])
+
+    # Аналізуємо сегменти
+    virality_scores = []
+    emotions = []
+    all_keywords = []
+
+    for segment in transcript:
+        text = segment.get('text', '')
+        if not text:
+            continue
+
+        analysis = analyzer.analyze_segment_for_virality(text)
+        virality_scores.append(analysis['virality_score'])
+        emotions.append(analysis['emotion'])
+        all_keywords.extend(analysis['keyword_matches'])
+
+    # Загальний sentiment
+    overall = analyzer.analyze_text_sentiment(full_text)
+
+    # Домінуюча емоція (найчастіша)
+    from collections import Counter
+    emotion_counts = Counter(emotions)
+    dominant_emotion = emotion_counts.most_common(1)[0][0] if emotion_counts else 'neutral'
+
+    # Топ keywords
+    keyword_counts = Counter(all_keywords)
+    top_keywords = [kw for kw, _ in keyword_counts.most_common(5)]
+
+    # Emotional moments (сегменти з virality > 7)
+    high_emotion_moments = sum(1 for score in virality_scores if score >= 7)
+
+    return {
+        'overall_sentiment': overall['category'],
+        'dominant_emotion': dominant_emotion,
+        'avg_virality_score': round(sum(virality_scores) / len(virality_scores), 2) if virality_scores else 5.0,
+        'emotional_moments': high_emotion_moments,
+        'top_keywords': top_keywords
+    }
+
+
 if __name__ == "__main__":
     print("🎨 Visual Effects Module")
     print("=" * 50)
@@ -533,5 +709,10 @@ if __name__ == "__main__":
     print("\nAvailable hooks:")
     print("  - countdown: 3-2-1 countdown")
     print("  - progress_bar: Progress indicator")
-    print("  - emoji_reaction: Emoji overlays")
+    print("  - emoji_reaction: Emoji overlays (manual)")
     print("  - cta_overlay: Call-to-action")
+    print("\n✨ NEW: Smart Emoji Features:")
+    print("  - create_smart_emoji_reactions: Auto emoji based on sentiment")
+    print("  - get_emoji_for_keywords: Smart emoji selection")
+    print("  - analyze_transcript_emotions: Full emotional analysis")
+    print(f"\nSentiment Analysis: {'✅ Available' if SENTIMENT_AVAILABLE else '❌ Not installed'}")

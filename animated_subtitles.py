@@ -6,7 +6,15 @@ Animated Subtitles Module - ПОВНА МОДУЛЬНА ВЕРСІЯ
 import json
 import random
 from pathlib import Path
-from moviepy import TextClip, CompositeVideoClip, ColorClip
+from moviepy import TextClip, CompositeVideoClip, ColorClip, ImageClip
+from PIL import Image, ImageDraw, ImageFont
+import numpy as np
+try:
+    from pilmoji import Pilmoji
+    PILMOJI_AVAILABLE = True
+except ImportError:
+    PILMOJI_AVAILABLE = False
+    print("⚠️  pilmoji not installed - emoji will be black squares. Install: pip install pilmoji")
 import subtitles_config as config
 
 
@@ -243,15 +251,82 @@ def detect_emoji_keywords(words_timeline):
             emoji_reactions.append({
                 'emoji': emoji_map[word_lower],
                 'time': word_info['start'],
-                'duration': 1.0  # Показувати 1 секунду
+                'duration': 2.0  # Показувати 2 секунди (було 1.0)
             })
 
     return emoji_reactions
 
 
+def create_emoji_image(emoji_text, size=140):
+    """
+    Створює PIL зображення з emoji (кольорове через Pilmoji)
+
+    Args:
+        emoji_text: Emoji символ
+        size: Розмір в пікселях
+
+    Returns:
+        PIL Image з emoji або None якщо не вдалося
+    """
+    try:
+        # Створюємо зображення з прозорим фоном
+        img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+
+        if PILMOJI_AVAILABLE:
+            # Використовуємо Pilmoji для кольорових emoji
+            with Pilmoji(img) as pilmoji:
+                # Рендеримо emoji по центру
+                font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', int(size * 0.7), index=0) if Path('/System/Library/Fonts/Helvetica.ttc').exists() else ImageFont.load_default()
+
+                # Pilmoji автоматично рендерить кольорові emoji
+                # Позиція для центрування (приблизна, Pilmoji сам вирівнює)
+                pilmoji.text((size // 6, size // 6), emoji_text, font=font, emoji_scale_factor=1.0)
+
+            return img
+        else:
+            # Fallback - чорно-білі emoji через звичайний PIL
+            print(f"⚠️ Pilmoji not available, emoji may appear as black squares")
+            draw = ImageDraw.Draw(img)
+
+            # Пробуємо знайти шрифт
+            font = None
+            font_paths = [
+                '/System/Library/Fonts/Arial Unicode.ttf',
+                '/System/Library/Fonts/Helvetica.ttc'
+            ]
+
+            for font_path in font_paths:
+                try:
+                    if font_path.endswith('.ttc'):
+                        font = ImageFont.truetype(font_path, int(size * 0.8), index=0)
+                    else:
+                        font = ImageFont.truetype(font_path, int(size * 0.8))
+                    break
+                except:
+                    continue
+
+            if not font:
+                font = ImageFont.load_default()
+
+            # Малюємо emoji по центру
+            bbox = draw.textbbox((0, 0), emoji_text, font=font)
+            text_width = bbox[2] - bbox[0]
+            text_height = bbox[3] - bbox[1]
+            position = ((size - text_width) // 2 - bbox[0],
+                       (size - text_height) // 2 - bbox[1])
+
+            draw.text(position, emoji_text, font=font, embedded_color=True)
+
+            return img
+
+    except Exception as e:
+        print(f"⚠️ Failed to create emoji image: {e}")
+        return None
+
+
 def create_emoji_clips(emoji_reactions, video_width, video_height):
     """
-    Створює TextClips з emoji
+    Створює ImageClips з emoji (через PIL для кольорового відображення)
 
     Args:
         emoji_reactions: Список emoji reactions
@@ -264,16 +339,22 @@ def create_emoji_clips(emoji_reactions, video_width, video_height):
     emoji_clips = []
 
     for reaction in emoji_reactions:
-        # Випадкова позиція в правому верхньому квадранті
-        x_pos = random.randint(int(video_width * 0.6), int(video_width * 0.85))
-        y_pos = random.randint(int(video_height * 0.15), int(video_height * 0.35))
+        # Випадкова позиція біля субтитрів (правий бік, внизу, як TikTok)
+        x_pos = random.randint(int(video_width * 0.7), int(video_width * 0.9))
+        y_pos = random.randint(int(video_height * 0.6), int(video_height * 0.75))
 
-        emoji_clip = TextClip(
-            text=reaction['emoji'],
-            font_size=80,
-            method='label'
-        )
+        # Створюємо emoji як зображення через PIL
+        emoji_img = create_emoji_image(reaction['emoji'], size=140)
 
+        if emoji_img is None:
+            print(f"⚠️ Skipping emoji {reaction['emoji']} - failed to render")
+            continue
+
+        # Конвертуємо PIL Image в numpy array для MoviePy
+        emoji_array = np.array(emoji_img)
+
+        # Створюємо ImageClip з emoji
+        emoji_clip = ImageClip(emoji_array)
         emoji_clip = emoji_clip.with_position((x_pos, y_pos))
         emoji_clip = emoji_clip.with_start(reaction['time'])
         emoji_clip = emoji_clip.with_duration(reaction['duration'])

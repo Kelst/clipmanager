@@ -97,8 +97,14 @@ SUBTITLE_STYLE = 'karaoke'  # Рекомендовано 'karaoke' для най
 
 # Візуальні hooks (NEW!)
 ENABLE_COUNTDOWN_HOOK = False  # Countdown на початку відео
-ENABLE_PROGRESS_BAR = False    # Progress bar вгорі
-ENABLE_EMOJI_REACTIONS = False  # Emoji reactions в ключові моменти
+ENABLE_PROGRESS_BAR = True     # Progress bar вгорі (для вірусності)
+ENABLE_EMOJI_REACTIONS = True  # Emoji reactions в ключові моменти (для вірусності)
+ENABLE_THUMBNAIL_GENERATION = True  # Автоматична генерація thumbnails
+ENABLE_BACKGROUND_MUSIC = True      # Фонова музика на основі mood
+
+# Налаштування фонової музики
+BACKGROUND_MUSIC_MODE = 'auto'  # 'auto' (на основі sentiment), 'upbeat', 'chill', 'epic', 'funny', 'off'
+BACKGROUND_MUSIC_VOLUME = 0.05  # Гучність музики (0.0 - 1.0), рекомендовано 0.05 (5%)
 
 # ============================================================================
 # ТІНЬ ТА ЕФЕКТИ
@@ -197,8 +203,12 @@ PRESETS = {
         'MAX_LINES': 2,
         'ENABLE_SHADOW': False,         # ❌ Без тіні (видалено)
         'SUBTITLE_STYLE': 'karaoke',    # ✅ Простий karaoke стиль
-        'ENABLE_EMOJI_REACTIONS': True, # ✅ Emoji на ключові слова
-        'ENABLE_PROGRESS_BAR': True     # ✅ Progress bar вгорі
+        'ENABLE_EMOJI_REACTIONS': True,      # ✅ Emoji на ключові слова
+        'ENABLE_PROGRESS_BAR': True,         # ✅ Progress bar вгорі
+        'ENABLE_THUMBNAIL_GENERATION': True, # ✅ Автоматичні thumbnails
+        'ENABLE_BACKGROUND_MUSIC': True,     # ✅ Фонова музика
+        'BACKGROUND_MUSIC_MODE': 'auto',     # ✅ Автоматичний вибір на основі sentiment
+        'BACKGROUND_MUSIC_VOLUME': 0.05      # ✅ 5% гучності
     }
 }
 
