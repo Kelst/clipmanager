@@ -1,11 +1,12 @@
 """
 Model Factory for AI Integration
-Supports Google Gemini for transcript analysis
+Supports Google Gemini and Anthropic Claude for transcript analysis
 """
 
 import os
 from typing import Optional
 import google.generativeai as genai
+from anthropic import Anthropic
 
 
 class GeminiModel:
@@ -114,12 +115,68 @@ class GeminiModel:
             return "Watch this exciting clip from the video!"
 
 
-def get_model(model_type: str, model_name: str) -> GeminiModel:
+class ClaudeModel:
+    """Anthropic Claude model wrapper with compatible interface"""
+
+    def __init__(self, api_key: str, model_name: str = "claude-3-5-haiku-20241022"):
+        """
+        Initialize Claude model
+
+        Args:
+            api_key: Anthropic API key
+            model_name: Claude model name (default: claude-3-5-haiku-20241022)
+        """
+        if not api_key:
+            raise ValueError("Anthropic API key is required")
+
+        self.client = Anthropic(api_key=api_key)
+        self.model_name = model_name
+
+    def generate_response(
+        self,
+        system_prompt: str,
+        user_content: str,
+        temperature: float = 0.7
+    ) -> str:
+        """
+        Generate response using Claude API
+
+        Args:
+            system_prompt: System instruction for the model
+            user_content: User's content/prompt
+            temperature: Sampling temperature (0.0 to 1.0)
+
+        Returns:
+            Generated text response
+        """
+        try:
+            response = self.client.messages.create(
+                model=self.model_name,
+                max_tokens=500,
+                temperature=temperature,
+                system=system_prompt,
+                messages=[
+                    {"role": "user", "content": user_content}
+                ]
+            )
+
+            # Extract text from response
+            if response.content and len(response.content) > 0:
+                return response.content[0].text.strip()
+            else:
+                return "Check out this amazing clip!"
+
+        except Exception as e:
+            print(f"⚠️ Claude API error: {str(e)}")
+            return "Watch this exciting clip from the video!"
+
+
+def get_model(model_type: str, model_name: str):
     """
     Factory function to get AI model instance
 
     Args:
-        model_type: Type of model ("gemini")
+        model_type: Type of model ("gemini" or "claude")
         model_name: Specific model name
 
     Returns:
@@ -136,8 +193,16 @@ def get_model(model_type: str, model_name: str) -> GeminiModel:
                 "Get your API key from: https://makersuite.google.com/app/apikey"
             )
         return GeminiModel(api_key=api_key, model_name=model_name)
+    elif model_type.lower() == "claude":
+        api_key = os.getenv("ANTHROPIC_API_KEY")
+        if not api_key:
+            raise ValueError(
+                "ANTHROPIC_API_KEY environment variable is required. "
+                "Get your API key from: https://console.anthropic.com/"
+            )
+        return ClaudeModel(api_key=api_key, model_name=model_name)
     else:
         raise ValueError(
             f"Unsupported model type: {model_type}. "
-            f"Supported types: gemini"
+            f"Supported types: gemini, claude"
         )

@@ -91,6 +91,15 @@ APPEAR_EFFECT = 'fade'
 # Тривалість ефекту появи (секунди)
 APPEAR_DURATION = 0.2
 
+# Стиль візуальних ефектів (NEW!)
+# Options: 'typewriter', 'karaoke', 'pop_in', 'bounce', 'wave'
+SUBTITLE_STYLE = 'karaoke'  # Рекомендовано 'karaoke' для найкращої engagement
+
+# Візуальні hooks (NEW!)
+ENABLE_COUNTDOWN_HOOK = False  # Countdown на початку відео
+ENABLE_PROGRESS_BAR = False    # Progress bar вгорі
+ENABLE_EMOJI_REACTIONS = False  # Emoji reactions в ключові моменти
+
 # ============================================================================
 # ТІНЬ ТА ЕФЕКТИ
 # ============================================================================
@@ -155,11 +164,46 @@ PRESETS = {
         'ENABLE_ANIMATION': False,
         'ENABLE_SHADOW': False,
         'ENABLE_BACKGROUND': False
+    },
+    'facebook_reels': {
+        'POSITION_PRESET': 'bottom',
+        'FONT_SIZE': 75,
+        'TEXT_COLOR': 'white',
+        'HIGHLIGHT_COLOR': 'cyan',
+        'STROKE_WIDTH': 3,
+        'ENABLE_ANIMATION': True,
+        'MAX_LINES': 2,
+        'SUBTITLE_STYLE': 'pop_in'
+    },
+    'linkedin': {
+        'POSITION_PRESET': 'bottom',
+        'FONT_SIZE': 65,
+        'TEXT_COLOR': 'white',
+        'HIGHLIGHT_COLOR': '#0077B5',  # LinkedIn blue
+        'STROKE_WIDTH': 2,
+        'ENABLE_ANIMATION': True,
+        'MAX_LINES': 2,
+        'ENABLE_BACKGROUND': True,
+        'SUBTITLE_STYLE': 'typewriter'
+    },
+    'viral_max': {
+        # Максимальна вірусність - всі ефекти увімкнені
+        'POSITION_PRESET': 'center',
+        'FONT_SIZE': 85,
+        'TEXT_COLOR': 'white',
+        'HIGHLIGHT_COLOR': 'yellow',
+        'STROKE_WIDTH': 4,
+        'ENABLE_ANIMATION': True,
+        'MAX_LINES': 2,
+        'ENABLE_SHADOW': False,         # ❌ Без тіні (видалено)
+        'SUBTITLE_STYLE': 'karaoke',    # ✅ Простий karaoke стиль
+        'ENABLE_EMOJI_REACTIONS': True, # ✅ Emoji на ключові слова
+        'ENABLE_PROGRESS_BAR': True     # ✅ Progress bar вгорі
     }
 }
 
 # Активний preset (або None для ручних налаштувань)
-ACTIVE_PRESET = 'youtube_shorts'
+ACTIVE_PRESET = 'viral_max'
 
 # ============================================================================
 # ФУНКЦІЯ ДЛЯ ОТРИМАННЯ ПОЗИЦІЇ

@@ -74,6 +74,10 @@ all of my videos you can use: https://www.dropbox.com/scl/fo/d0rjdyus9q3pok5nbmo
 import sys
 from pathlib import Path
 import os
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 import time
 from termcolor import cprint
 from tqdm import tqdm
@@ -88,6 +92,7 @@ from elevenlabs import ElevenLabs
 from moviepy import VideoFileClip, AudioFileClip, CompositeVideoClip
 import subtitles_config
 from animated_subtitles import add_animated_subtitles, add_intro_subtitles
+from content_analyzer import ContentAnalyzer
 
 # Add project root to Python path for imports
 project_root = str(Path(__file__).parent)
@@ -108,6 +113,10 @@ TARGET_HEIGHT = 1920  # Height for vertical video (9:16)
 PROCESS_YOUTUBE = True  # Set to True to enable YouTube transcripts + AI analysis + voice intros
 # when False it will use the videos below in the input_dir folder without getting transcripts
 
+# AI Clip Selection (NEW!)
+USE_AI_CLIP_SELECTION = True  # True = AI finds best moments, False = random selection
+MIN_VIRAL_SCORE = 30.0  # Minimum score (out of 50) for clips to be used
+
 # Subtitles/Captions settings
 # MOVED TO subtitles_config.py for better organization
 # You can now configure subtitles in subtitles_config.py
@@ -116,8 +125,8 @@ ADD_SUBTITLES = subtitles_config.ENABLE_SUBTITLES  # Enable/disable subtitles fr
 ENABLE_VOICE_INTRO = False  # Enable/disable AI voice intro (False = only subtitles, no voice)
 
 # AI Settings (only used if PROCESS_YOUTUBE is True)
-MODEL_TYPE = "gemini"  # Using Google Gemini
-MODEL_NAME = "gemini-2.5-flash"  # Gemini model for transcript analysis
+MODEL_TYPE = "claude"  # Using Anthropic Claude
+MODEL_NAME = "claude-3-5-haiku-20241022"  # Claude 3.5 Haiku for transcript analysis
 
 # Voice settings from focus agent
 # Voice settings (ElevenLabs)
@@ -126,16 +135,43 @@ MODEL_NAME = "gemini-2.5-flash"  # Gemini model for transcript analysis
 # See all voices at: https://elevenlabs.io/voice-library
 VOICE_ID = "21m00Tcm4TlvDq8ikWAM"  # Rachel voice (female, American accent)
 
-# Transcript analysis prompt (simplified to avoid Gemini safety filters)
-TRANSCRIPT_PROMPT = """
-Here is a transcript from a video:
+# Transcript analysis prompt (IMPROVED with proven viral formulas)
+TRANSCRIPT_PROMPT = """You are a viral content expert specializing in short-form video hooks.
 
+VIDEO TRANSCRIPT:
 {transcript}
 
-Write a short 2-3 sentence introduction for this video based on the transcript above.
-Make it interesting and describe what viewers will see.
-No emojis, no quotes, just plain text.
-"""
+Your task: Create a compelling 2-sentence hook that will make viewers STOP SCROLLING.
+
+Use one of these PROVEN formulas:
+
+1. **Pattern Interrupt** (Question):
+   "Did you know [shocking fact]? Here's what [experts/most people] get wrong..."
+
+2. **Curiosity Gap**:
+   "Wait till you see what happens at [X]. This changes everything about [topic]..."
+
+3. **Social Proof**:
+   "[Number] people are doing this wrong. I'm going to show you the right way..."
+
+4. **Before/After Tease**:
+   "I used to [struggle with X], but this one trick [result]. Watch till the end..."
+
+5. **Controversial Take**:
+   "Everyone says [common belief], but I'm here to tell you why that's completely wrong..."
+
+6. **Time-Saving Promise**:
+   "This [X-minute] video will save you hours of [problem]. You need to see this..."
+
+RULES:
+- Start with a STRONG pattern interrupt (question, shocking statement, or controversy)
+- Create a curiosity gap - tease the value but don't give it all away
+- Use power words: "secret", "shocking", "never", "always", "mistake", "truth"
+- Keep it conversational and authentic (avoid corporate speak)
+- NO emojis, NO quotes around your output, just plain text
+- Make it platform-agnostic (works on TikTok, YouTube, Instagram)
+
+Your 2-sentence hook:"""
 
 # Constants for directories
 BASE_DIR = Path("/Users/macuser/Documents/clipManager")
@@ -150,6 +186,7 @@ class ClipsAgent:
         self._setup_directories()
         self._setup_ai()
         self._setup_voice()
+        self._setup_content_analyzer()
         cprint("🎬 Moon Dev's Clips Agent initialized!", "green")
         
     def _setup_directories(self):
@@ -189,6 +226,135 @@ class ClipsAgent:
         except Exception as e:
             cprint(f"❌ Error initializing voice: {str(e)}", "red")
             raise
+
+    def _setup_content_analyzer(self):
+        """Initialize ContentAnalyzer for AI-based clip selection"""
+        if not USE_AI_CLIP_SELECTION or not PROCESS_YOUTUBE:
+            cprint("🎯 AI clip selection disabled - using random selection", "yellow")
+            self.content_analyzer = None
+            return
+
+        try:
+            self.content_analyzer = ContentAnalyzer(model_type=MODEL_TYPE, model_name=MODEL_NAME)
+            cprint("🎯 ContentAnalyzer initialized for viral moment detection!", "green")
+        except Exception as e:
+            cprint(f"⚠️ Error initializing ContentAnalyzer: {e}", "yellow")
+            cprint("📌 Falling back to random clip selection", "yellow")
+            self.content_analyzer = None
+
+    def select_viral_moments(self, full_transcript_text: str, duration: float, max_clips: int = 5) -> list:
+        """
+        Select best moments from video using AI analysis
+
+        Args:
+            full_transcript_text: Full transcript as string
+            duration: Video duration in seconds
+            max_clips: Maximum number of clips to create
+
+        Returns:
+            List of clip boundaries with metadata
+        """
+        if not self.content_analyzer:
+            cprint("⚠️ ContentAnalyzer not available, using random selection", "yellow")
+            return self._get_random_clip_boundaries(duration, max_clips)
+
+        cprint("\n🎯 Using AI to select viral moments...", "cyan")
+
+        try:
+            # Analyze content with AI
+            moments = self.content_analyzer.analyze_viral_moments(
+                transcript=full_transcript_text,
+                duration=duration,
+                max_clips=max_clips,
+                content_type="mixed",  # Can be made configurable
+                platform="all"  # Can be made configurable
+            )
+
+            if not moments:
+                cprint("⚠️ No moments found, using random selection", "yellow")
+                return self._get_random_clip_boundaries(duration, max_clips)
+
+            # Convert AI moments to clip boundaries format
+            clip_boundaries = []
+            for moment in moments:
+                # Validate scores
+                score = moment.get('total_score', 0)
+                if score < MIN_VIRAL_SCORE:
+                    cprint(f"  ⏭️ Skipping low-score moment: {moment.get('title')} (score: {score})", "yellow")
+                    continue
+
+                start_time = moment.get('start_time', 0)
+                end_time = moment.get('end_time', 0)
+
+                # Validate duration
+                clip_duration = end_time - start_time
+                if clip_duration < MIN_CLIP_DURATION or clip_duration > MAX_CLIP_DURATION:
+                    cprint(f"  ⏭️ Skipping invalid duration: {clip_duration}s", "yellow")
+                    continue
+
+                clip_boundaries.append({
+                    'start_time': start_time,
+                    'end_time': end_time,
+                    'start_percent': start_time / duration,
+                    'end_percent': end_time / duration,
+                    # Extra metadata from AI
+                    'title': moment.get('title', ''),
+                    'description': moment.get('description', ''),
+                    'hook_intro': moment.get('suggested_intro', ''),
+                    'cta': moment.get('cta_suggestion', ''),
+                    'score': score,
+                    'hook_type': moment.get('hook_type', 'unknown')
+                })
+
+            if not clip_boundaries:
+                cprint("⚠️ No valid moments after filtering, using random selection", "yellow")
+                return self._get_random_clip_boundaries(duration, max_clips)
+
+            cprint(f"✅ Selected {len(clip_boundaries)} viral moments!", "green")
+            return clip_boundaries
+
+        except Exception as e:
+            cprint(f"❌ Error in AI clip selection: {e}", "red")
+            cprint("📌 Falling back to random selection", "yellow")
+            return self._get_random_clip_boundaries(duration, max_clips)
+
+    def _get_random_clip_boundaries(self, duration: float, max_clips: int = 5) -> list:
+        """
+        Fallback method for random clip selection (original logic)
+
+        Args:
+            duration: Video duration in seconds
+            max_clips: Maximum number of clips
+
+        Returns:
+            List of clip boundaries
+        """
+        clip_boundaries = []
+        current_time = 0
+        clips_created = 0
+
+        while current_time < duration and clips_created < max_clips:
+            clip_duration = self._get_random_clip_duration()
+            end_time = min(current_time + clip_duration, duration)
+
+            if end_time - current_time >= MIN_CLIP_DURATION:
+                clip_boundaries.append({
+                    'start_time': current_time,
+                    'end_time': end_time,
+                    'start_percent': current_time / duration,
+                    'end_percent': end_time / duration,
+                    'title': '',
+                    'description': '',
+                    'hook_intro': '',
+                    'cta': '',
+                    'score': 0,
+                    'hook_type': 'random'
+                })
+                clips_created += 1
+
+            current_time = end_time
+
+        return clip_boundaries
 
     def _get_video_files(self):
         """Get list of video files from input directory"""
@@ -543,29 +709,32 @@ class ClipsAgent:
                         continue
                     
                     cprint(f"⏱️ Video duration: {duration:.2f} seconds", "cyan")
-                    
-                    # Calculate clip boundaries
-                    clip_boundaries = []
-                    current_time = 0
-                    
-                    while current_time < duration:
-                        clip_duration = self._get_random_clip_duration()
-                        end_time = min(current_time + clip_duration, duration)
-                        
-                        if end_time - current_time >= MIN_CLIP_DURATION:
-                            start_percent = current_time / duration
-                            end_percent = end_time / duration
-                            
-                            clip_boundaries.append({
-                                'start_time': current_time,
-                                'end_time': end_time,
-                                'start_percent': start_percent,
-                                'end_percent': end_percent
-                            })
-                        
-                        current_time = end_time
-                    
+
+                    # Select clip boundaries using AI or random selection
+                    if USE_AI_CLIP_SELECTION and PROCESS_YOUTUBE and full_transcript:
+                        # Convert transcript to text for AI analysis
+                        if isinstance(full_transcript, list):
+                            full_transcript_text = ' '.join([entry.get('text', '') for entry in full_transcript])
+                        else:
+                            full_transcript_text = str(full_transcript)
+
+                        # Use AI to select viral moments
+                        clip_boundaries = self.select_viral_moments(
+                            full_transcript_text=full_transcript_text,
+                            duration=duration,
+                            max_clips=2  # Тільки 2 кліпи для швидкого тесту
+                        )
+                    else:
+                        # Fallback to random selection
+                        cprint("📌 Using random clip selection", "yellow")
+                        clip_boundaries = self._get_random_clip_boundaries(duration, max_clips=2)
+
                     cprint(f"📊 Will create {len(clip_boundaries)} clips", "cyan")
+
+                    # Display clip info if available
+                    for idx, clip in enumerate(clip_boundaries, 1):
+                        if clip.get('title'):
+                            cprint(f"  {idx}. {clip['title']} (score: {clip.get('score', 0)})", "green")
                     
                     # Process each clip
                     for i, clip in enumerate(clip_boundaries, 1):
@@ -733,8 +902,8 @@ class ClipsAgent:
             # Format prompt with transcript first
             formatted_prompt = TRANSCRIPT_PROMPT.format(transcript=cleaned_transcript)
 
-            # For Gemini model, we handle the response directly
-            if MODEL_TYPE == "gemini":
+            # For AI models (Gemini or Claude), we handle the response directly
+            if MODEL_TYPE in ["gemini", "claude"]:
                 response = self.model.generate_response(
                     system_prompt="You are a helpful video intro writer. Write clear, informative introductions.",
                     user_content=formatted_prompt,

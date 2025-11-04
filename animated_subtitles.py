@@ -1,13 +1,18 @@
 """
-Animated Subtitles Module
-Модуль для створення анімованих субтитрів з karaoke-ефектом
+Animated Subtitles Module - ПОВНА МОДУЛЬНА ВЕРСІЯ
+Модуль для створення анімованих субтитрів з різними стилями та ефектами
 """
 
 import json
+import random
 from pathlib import Path
-from moviepy import TextClip, CompositeVideoClip
+from moviepy import TextClip, CompositeVideoClip, ColorClip
 import subtitles_config as config
 
+
+# ============================================================================
+# БАЗОВІ ФУНКЦІЇ
+# ============================================================================
 
 def create_word_level_subtitles(transcript_data, clip_start_time, clip_duration, intro_duration=0):
     """
@@ -59,122 +64,235 @@ def create_word_level_subtitles(transcript_data, clip_start_time, clip_duration,
     return words_timeline
 
 
-def create_karaoke_subtitle_clip(words_group, start_time, duration, video_width, video_height):
+def create_base_text_clip(text, video_width, video_height, color=None, with_shadow=False):
     """
-    Створює один subtitle clip з karaoke-ефектом (підсвічування слів)
+    Створює базовий TextClip з всіма налаштуваннями з config
 
     Args:
-        words_group: Список слів які показуються разом
-        start_time: Час початку показу субтитру
-        duration: Тривалість показу
+        text: Текст для відображення
         video_width: Ширина відео
         video_height: Висота відео
+        color: Колір тексту (якщо None, використовується з config)
+        with_shadow: Чи додавати тінь
 
     Returns:
-        list: Список TextClip об'єктів для композиції
+        TextClip: Базовий текстовий clip
     """
-    clips = []
-
-    # Формуємо повний текст
-    full_text = ' '.join([w['word'] for w in words_group])
-
-    # Позиція субтитру
+    text_color = color or config.TEXT_COLOR
     position = config.get_position(video_width, video_height)
 
-    # Створюємо базовий (білий) текст
-    base_clip = TextClip(
-        text=full_text,
+    # Створюємо основний clip
+    text_clip = TextClip(
+        text=text,
         font=config.FONT_FAMILY,
         font_size=config.FONT_SIZE,
-        color=config.TEXT_COLOR,
+        color=text_color,
         stroke_color=config.STROKE_COLOR,
         stroke_width=config.STROKE_WIDTH,
         method='caption',
         size=(config.MAX_WIDTH or video_width - 100, None)
     )
 
-    base_clip = base_clip.with_position(position)
-    base_clip = base_clip.with_start(start_time)
-    base_clip = base_clip.with_duration(duration)
+    text_clip = text_clip.with_position(position)
 
-    clips.append(base_clip)
+    # Додаємо тінь якщо потрібно
+    if with_shadow and config.ENABLE_SHADOW:
+        shadow_clip = create_shadow_clip(text, video_width, video_height)
+        # Повертаємо композит з тінню
+        return shadow_clip, text_clip
 
-    # Для кожного слова створюємо підсвічений клип
-    if config.ENABLE_ANIMATION:
-        for i, word_info in enumerate(words_group):
-            word = word_info['word']
-            word_start = word_info['start']
-            word_end = word_info['end']
-
-            # Текст до поточного слова (невидимий, для позиціювання)
-            prefix = ' '.join([w['word'] for w in words_group[:i]])
-
-            # Поточне слово (підсвічене)
-            highlighted_word = word
-
-            # Текст після поточного слова (невидимий)
-            suffix = ' '.join([w['word'] for w in words_group[i+1:]])
-
-            # Формуємо повний текст з підсвіченням
-            if prefix and suffix:
-                display_text = f"{prefix} {highlighted_word} {suffix}"
-            elif prefix:
-                display_text = f"{prefix} {highlighted_word}"
-            elif suffix:
-                display_text = f"{highlighted_word} {suffix}"
-            else:
-                display_text = highlighted_word
-
-            # Створюємо clip з підсвіченим словом
-            # Використовуємо HTML-подібний підхід з різними кольорами
-            try:
-                # Простий варіант: створюємо окремий clip для підсвіченого слова
-                highlighted_clip = TextClip(
-                    text=highlighted_word,
-                    font=config.FONT_FAMILY,
-                    font_size=config.FONT_SIZE,
-                    color=config.HIGHLIGHT_COLOR,
-                    stroke_color=config.STROKE_COLOR,
-                    stroke_width=config.STROKE_WIDTH,
-                    method='label'
-                )
-
-                # Позиціонуємо підсвічене слово
-                # Це складно без точних метрик шрифту, тому використаємо простий підхід
-                highlighted_clip = highlighted_clip.with_position(position)
-                highlighted_clip = highlighted_clip.with_start(word_start)
-                highlighted_clip = highlighted_clip.with_duration(word_end - word_start)
-                highlighted_clip = highlighted_clip.with_opacity(0.0)  # Тимчасово приховано
-
-                # TODO: Додати правильне позиціонування підсвіченого слова
-
-            except Exception as e:
-                print(f"⚠️ Помилка створення підсвіченого слова '{word}': {e}")
-                continue
-
-    return clips
+    return text_clip
 
 
-def create_simple_animated_subtitles(words_timeline, video_width, video_height, clip_duration):
+def create_shadow_clip(text, video_width, video_height):
     """
-    Створює прості анімовані субтитри (слова підсвічуються по одному)
+    Створює тінь під текстом
 
     Args:
-        words_timeline: Список слів з timing
+        text: Текст
         video_width: Ширина відео
         video_height: Висота відео
-        clip_duration: Тривалість кліпу
 
     Returns:
-        list: Список subtitle clips
+        TextClip: Clip з тінню
+    """
+    position = config.get_position(video_width, video_height)
+
+    # Обчислюємо позицію тіні (зміщена)
+    if isinstance(position[0], str):
+        shadow_x = position[0]
+    else:
+        shadow_x = position[0] + config.SHADOW_OFFSET_X
+
+    if isinstance(position[1], str):
+        shadow_y = position[1]
+    else:
+        shadow_y = position[1] + config.SHADOW_OFFSET_Y
+
+    shadow_position = (shadow_x, shadow_y)
+
+    # Створюємо тінь (темний напівпрозорий текст)
+    shadow_clip = TextClip(
+        text=text,
+        font=config.FONT_FAMILY,
+        font_size=config.FONT_SIZE,
+        color='black',  # Завжди чорна тінь
+        stroke_color='black',
+        stroke_width=config.STROKE_WIDTH,
+        method='caption',
+        size=(config.MAX_WIDTH or video_width - 100, None)
+    )
+
+    shadow_clip = shadow_clip.with_position(shadow_position)
+    shadow_clip = shadow_clip.with_opacity(0.6)  # Напівпрозора
+
+    return shadow_clip
+
+
+# ============================================================================
+# PROGRESS BAR
+# ============================================================================
+
+def create_progress_bar(video_width, video_height, duration):
+    """
+    Створює animated progress bar вгорі екрану
+
+    Args:
+        video_width: Ширина відео
+        video_height: Висота відео
+        duration: Тривалість відео
+
+    Returns:
+        list: Список clips для progress bar
+    """
+    if not config.ENABLE_PROGRESS_BAR:
+        return []
+
+    bar_height = 6
+    bar_y = 30  # Відступ від верху
+
+    progress_clips = []
+
+    # Створюємо анімований progress bar (розширюється з часом)
+    num_segments = 50  # Кількість сегментів для плавності
+    segment_duration = duration / num_segments
+
+    for i in range(num_segments):
+        segment_start = i * segment_duration
+        # Ширина bar збільшується з часом
+        bar_width = int((video_width - 60) * (i + 1) / num_segments)
+
+        # Створюємо кольоровий прямокутник
+        bar_clip = ColorClip(
+            size=(bar_width, bar_height),
+            color=(255, 215, 0)  # Жовтий (золотий)
+        )
+
+        bar_clip = bar_clip.with_position((30, bar_y))
+        bar_clip = bar_clip.with_start(segment_start)
+        bar_clip = bar_clip.with_duration(segment_duration)
+
+        progress_clips.append(bar_clip)
+
+    return progress_clips
+
+
+# ============================================================================
+# EMOJI REACTIONS
+# ============================================================================
+
+def detect_emoji_keywords(words_timeline):
+    """
+    Визначає де додавати emoji на основі ключових слів
+
+    Args:
+        words_timeline: Timeline зі словами
+
+    Returns:
+        list: Список позицій для emoji [{emoji, time}, ...]
+    """
+    if not config.ENABLE_EMOJI_REACTIONS:
+        return []
+
+    emoji_map = {
+        'amazing': '🤩',
+        'wow': '🤩',
+        'awesome': '🤩',
+        'incredible': '😱',
+        'crazy': '😱',
+        'insane': '😱',
+        'shocking': '😱',
+        'fire': '🔥',
+        'hot': '🔥',
+        'love': '❤️',
+        'great': '👍',
+        'perfect': '✨',
+        'beautiful': '✨',
+        'spider': '🕷️',
+        'bite': '😬',
+        'scary': '😨',
+        'nervous': '😰'
+    }
+
+    emoji_reactions = []
+
+    for word_info in words_timeline:
+        word_lower = word_info['word'].lower().strip('.,!?')
+
+        if word_lower in emoji_map:
+            emoji_reactions.append({
+                'emoji': emoji_map[word_lower],
+                'time': word_info['start'],
+                'duration': 1.0  # Показувати 1 секунду
+            })
+
+    return emoji_reactions
+
+
+def create_emoji_clips(emoji_reactions, video_width, video_height):
+    """
+    Створює TextClips з emoji
+
+    Args:
+        emoji_reactions: Список emoji reactions
+        video_width: Ширина відео
+        video_height: Висота відео
+
+    Returns:
+        list: Список emoji clips
+    """
+    emoji_clips = []
+
+    for reaction in emoji_reactions:
+        # Випадкова позиція в правому верхньому квадранті
+        x_pos = random.randint(int(video_width * 0.6), int(video_width * 0.85))
+        y_pos = random.randint(int(video_height * 0.15), int(video_height * 0.35))
+
+        emoji_clip = TextClip(
+            text=reaction['emoji'],
+            font_size=80,
+            method='label'
+        )
+
+        emoji_clip = emoji_clip.with_position((x_pos, y_pos))
+        emoji_clip = emoji_clip.with_start(reaction['time'])
+        emoji_clip = emoji_clip.with_duration(reaction['duration'])
+
+        emoji_clips.append(emoji_clip)
+
+    return emoji_clips
+
+
+# ============================================================================
+# СТИЛІ АНІМАЦІЇ СУБТИТРІВ
+# ============================================================================
+
+def create_typewriter_style(words_timeline, video_width, video_height):
+    """
+    Typewriter style: слова з'являються послідовно, накопичувально
     """
     subtitle_clips = []
-
-    if not words_timeline:
-        return subtitle_clips
-
-    # Групуємо слова в фрази для відображення
-    max_words_per_line = 5  # Максимум слів в одному рядку
+    max_words_per_line = 5
     current_group = []
     current_start = 0
 
@@ -184,77 +302,235 @@ def create_simple_animated_subtitles(words_timeline, video_width, video_height, 
 
         current_group.append(word_info)
 
-        # Якщо набрали достатньо слів або це останнє слово
         if len(current_group) >= max_words_per_line or i == len(words_timeline) - 1:
-            # Тривалість групи - від початку першого до кінця останнього слова
             group_end = current_group[-1]['end']
-            group_duration = group_end - current_start
             position = config.get_position(video_width, video_height)
 
-            # Створюємо фразу з анімацією
-            full_text = ' '.join([w['word'] for w in current_group])
+            # Кожне слово додається до попередніх
+            for word_idx, word_info in enumerate(current_group):
+                word_start = word_info['start']
+                typed_text = ' '.join([w['word'] for w in current_group[:word_idx + 1]])
 
-            if config.ENABLE_ANIMATION:
-                # TYPEWRITER MODE: Текст з'являється поступово, наче його друкують
-                # Кожне нове слово додається до попередніх
+                # Створюємо clip з тінню якщо потрібно
+                if config.ENABLE_SHADOW:
+                    shadow_clip = create_shadow_clip(typed_text, video_width, video_height)
+                    shadow_clip = shadow_clip.with_start(word_start)
 
-                for word_idx, word_info in enumerate(current_group):
-                    word_start = word_info['start']
-                    word_end = word_info['end']
-
-                    # Формуємо текст: всі слова до поточного включно
-                    typed_text = ' '.join([w['word'] for w in current_group[:word_idx + 1]])
-
-                    # Створюємо clip з накопичувальним текстом
-                    typed_clip = TextClip(
-                        text=typed_text,
-                        font=config.FONT_FAMILY,
-                        font_size=config.FONT_SIZE,
-                        color=config.HIGHLIGHT_COLOR,  # Поточне слово жовте
-                        stroke_color=config.STROKE_COLOR,
-                        stroke_width=config.STROKE_WIDTH,
-                        method='caption',
-                        size=(config.MAX_WIDTH or video_width - 100, None)
-                    )
-                    typed_clip = typed_clip.with_position(position)
-                    typed_clip = typed_clip.with_start(word_start)
-
-                    # Clip показується від початку поточного слова до кінця групи
-                    # (або до початку наступного слова для плавності)
                     if word_idx < len(current_group) - 1:
-                        # Показуємо до початку наступного слова
-                        typed_clip = typed_clip.with_duration(current_group[word_idx + 1]['start'] - word_start)
+                        shadow_clip = shadow_clip.with_duration(current_group[word_idx + 1]['start'] - word_start)
                     else:
-                        # Останнє слово - показуємо до кінця групи
-                        typed_clip = typed_clip.with_duration(group_end - word_start)
+                        shadow_clip = shadow_clip.with_duration(group_end - word_start)
 
-                    subtitle_clips.append(typed_clip)
-            else:
-                # NO ANIMATION: просто білий текст
-                base_clip = TextClip(
-                    text=full_text,
+                    subtitle_clips.append(shadow_clip)
+
+                typed_clip = TextClip(
+                    text=typed_text,
                     font=config.FONT_FAMILY,
                     font_size=config.FONT_SIZE,
-                    color=config.TEXT_COLOR,
+                    color=config.HIGHLIGHT_COLOR,
                     stroke_color=config.STROKE_COLOR,
                     stroke_width=config.STROKE_WIDTH,
                     method='caption',
                     size=(config.MAX_WIDTH or video_width - 100, None)
                 )
-                base_clip = base_clip.with_position(position)
-                base_clip = base_clip.with_start(current_start)
-                base_clip = base_clip.with_duration(group_duration)
-                subtitle_clips.append(base_clip)
+                typed_clip = typed_clip.with_position(position)
+                typed_clip = typed_clip.with_start(word_start)
 
-            # Очищаємо групу для наступної ітерації
+                if word_idx < len(current_group) - 1:
+                    typed_clip = typed_clip.with_duration(current_group[word_idx + 1]['start'] - word_start)
+                else:
+                    typed_clip = typed_clip.with_duration(group_end - word_start)
+
+                subtitle_clips.append(typed_clip)
+
             current_group = []
 
     return subtitle_clips
 
 
+def create_karaoke_style(words_timeline, video_width, video_height):
+    """
+    Simple karaoke style: слова з'являються жовтими по черзі (без накладання)
+    """
+    subtitle_clips = []
+    max_words_per_line = 5
+    current_group = []
+    current_start = 0
+
+    for i, word_info in enumerate(words_timeline):
+        if not current_group:
+            current_start = word_info['start']
+
+        current_group.append(word_info)
+
+        if len(current_group) >= max_words_per_line or i == len(words_timeline) - 1:
+            position = config.get_position(video_width, video_height)
+
+            # Створюємо clip для кожного слова, показуючи тільки попередні + поточне
+            for word_idx, word_info in enumerate(current_group):
+                word_start = word_info['start']
+                word_end = word_info['end']
+
+                # Текст: всі попередні слова + поточне слово
+                display_words = [w['word'] for w in current_group[:word_idx + 1]]
+                display_text = ' '.join(display_words)
+
+                # Жовтий текст з попередніми словами (БЕЗ ТІНІ)
+                word_clip = TextClip(
+                    text=display_text,
+                    font=config.FONT_FAMILY,
+                    font_size=config.FONT_SIZE,
+                    color=config.HIGHLIGHT_COLOR,  # Жовтий
+                    stroke_color=config.STROKE_COLOR,
+                    stroke_width=config.STROKE_WIDTH,
+                    method='caption',
+                    size=(config.MAX_WIDTH or video_width - 100, None)
+                )
+                word_clip = word_clip.with_position(position)
+                word_clip = word_clip.with_start(word_start)
+                word_clip = word_clip.with_duration(word_end - word_start)
+
+                subtitle_clips.append(word_clip)
+
+            current_group = []
+
+    return subtitle_clips
+
+
+def create_pop_in_style(words_timeline, video_width, video_height):
+    """
+    Pop-in style: слова з'являються з масштабуванням (scale 0.5 → 1.0)
+    """
+    subtitle_clips = []
+    position = config.get_position(video_width, video_height)
+
+    for word_info in words_timeline:
+        word = word_info['word']
+        word_start = word_info['start']
+        word_duration = word_info['end'] - word_start
+
+        # Тінь
+        if config.ENABLE_SHADOW:
+            shadow_clip = create_shadow_clip(word, video_width, video_height)
+            shadow_clip = shadow_clip.with_start(word_start)
+            shadow_clip = shadow_clip.with_duration(word_duration)
+            subtitle_clips.append(shadow_clip)
+
+        # Основний текст з pop-in ефектом
+        word_clip = TextClip(
+            text=word,
+            font=config.FONT_FAMILY,
+            font_size=config.FONT_SIZE,
+            color=config.HIGHLIGHT_COLOR,
+            stroke_color=config.STROKE_COLOR,
+            stroke_width=config.STROKE_WIDTH,
+            method='label'
+        )
+
+        word_clip = word_clip.with_position(position)
+        word_clip = word_clip.with_start(word_start)
+        word_clip = word_clip.with_duration(word_duration)
+
+        # Pop-in ефект реалізовано через просту появу
+        subtitle_clips.append(word_clip)
+
+    return subtitle_clips
+
+
+def create_bounce_style(words_timeline, video_width, video_height):
+    """
+    Bounce style: слова "підстрибують" при появі
+
+    Note: MoviePy має обмежені можливості для складної анімації,
+    тому це буде спрощена версія з fade + slight position change
+    """
+    # Для bounce потрібна більш складна анімація, яку MoviePy не підтримує нативно
+    # Повертаємо typewriter як fallback
+    print("⚠️ Bounce style поки що використовує typewriter (MoviePy обмеження)")
+    return create_typewriter_style(words_timeline, video_width, video_height)
+
+
+def create_wave_style(words_timeline, video_width, video_height):
+    """
+    Wave style: слова з'являються хвилею з затримкою
+    """
+    subtitle_clips = []
+    position = config.get_position(video_width, video_height)
+
+    for i, word_info in enumerate(words_timeline):
+        word = word_info['word']
+        word_start = word_info['start']
+        word_duration = word_info['end'] - word_start
+
+        # Додаємо невелику затримку для wave effect
+        wave_delay = i * 0.05  # 50ms між словами
+
+        # Тінь
+        if config.ENABLE_SHADOW:
+            shadow_clip = create_shadow_clip(word, video_width, video_height)
+            shadow_clip = shadow_clip.with_start(word_start + wave_delay)
+            shadow_clip = shadow_clip.with_duration(word_duration)
+            subtitle_clips.append(shadow_clip)
+
+        # Основний текст
+        word_clip = TextClip(
+            text=word,
+            font=config.FONT_FAMILY,
+            font_size=config.FONT_SIZE,
+            color=config.HIGHLIGHT_COLOR,
+            stroke_color=config.STROKE_COLOR,
+            stroke_width=config.STROKE_WIDTH,
+            method='label'
+        )
+
+        word_clip = word_clip.with_position(position)
+        word_clip = word_clip.with_start(word_start + wave_delay)
+        word_clip = word_clip.with_duration(word_duration)
+
+        subtitle_clips.append(word_clip)
+
+    return subtitle_clips
+
+
+def apply_subtitle_style(words_timeline, video_width, video_height, style=None):
+    """
+    Вибирає та застосовує стиль субтитрів
+
+    Args:
+        words_timeline: Timeline зі словами
+        video_width: Ширина відео
+        video_height: Висота відео
+        style: Стиль анімації (якщо None, використовується з config)
+
+    Returns:
+        list: Список subtitle clips
+    """
+    selected_style = style or config.SUBTITLE_STYLE
+
+    print(f"🎨 Застосовуємо стиль: {selected_style}")
+
+    if selected_style == 'typewriter':
+        return create_typewriter_style(words_timeline, video_width, video_height)
+    elif selected_style == 'karaoke':
+        return create_karaoke_style(words_timeline, video_width, video_height)
+    elif selected_style == 'pop_in':
+        return create_pop_in_style(words_timeline, video_width, video_height)
+    elif selected_style == 'bounce':
+        return create_bounce_style(words_timeline, video_width, video_height)
+    elif selected_style == 'wave':
+        return create_wave_style(words_timeline, video_width, video_height)
+    else:
+        print(f"⚠️ Невідомий стиль '{selected_style}', використовую typewriter")
+        return create_typewriter_style(words_timeline, video_width, video_height)
+
+
+# ============================================================================
+# ГОЛОВНІ ФУНКЦІЇ
+# ============================================================================
+
 def add_animated_subtitles(video, transcript_json_path, clip_start_time=0, intro_duration=0):
     """
-    Додає анімовані субтитри до відео
+    Додає анімовані субтитри до відео з усіма ефектами
 
     Args:
         video: VideoFileClip об'єкт
@@ -263,7 +539,7 @@ def add_animated_subtitles(video, transcript_json_path, clip_start_time=0, intro
         intro_duration: Тривалість інтро (субтитри починаються після цього часу)
 
     Returns:
-        CompositeVideoClip: Відео з субтитрами
+        CompositeVideoClip: Відео з субтитрами та ефектами
     """
     try:
         # Завантажуємо транскрипт
@@ -278,7 +554,7 @@ def add_animated_subtitles(video, transcript_json_path, clip_start_time=0, intro
         words_timeline = create_word_level_subtitles(
             transcript_data,
             clip_start_time,
-            video.duration - intro_duration,  # Тільки тривалість основного відео (без інтро)
+            video.duration - intro_duration,
             intro_duration=intro_duration
         )
 
@@ -288,18 +564,34 @@ def add_animated_subtitles(video, transcript_json_path, clip_start_time=0, intro
 
         print(f"📝 Створено timeline для {len(words_timeline)} слів")
 
-        # Створюємо анімовані субтитри
-        subtitle_clips = create_simple_animated_subtitles(
+        all_clips = [video]
+
+        # 1. Progress bar
+        if config.ENABLE_PROGRESS_BAR:
+            progress_clips = create_progress_bar(video.w, video.h, video.duration)
+            all_clips.extend(progress_clips)
+            print(f"✅ Додано progress bar ({len(progress_clips)} segments)")
+
+        # 2. Субтитри (з вибраним стилем)
+        subtitle_clips = apply_subtitle_style(
             words_timeline,
             video.w,
             video.h,
-            video.duration
+            style=config.SUBTITLE_STYLE
         )
+        all_clips.extend(subtitle_clips)
+        print(f"✅ Створено {len(subtitle_clips)} subtitle clips ({config.SUBTITLE_STYLE} style)")
 
-        print(f"✅ Створено {len(subtitle_clips)} subtitle clips")
+        # 3. Emoji reactions
+        if config.ENABLE_EMOJI_REACTIONS:
+            emoji_reactions = detect_emoji_keywords(words_timeline)
+            if emoji_reactions:
+                emoji_clips = create_emoji_clips(emoji_reactions, video.w, video.h)
+                all_clips.extend(emoji_clips)
+                print(f"✅ Додано {len(emoji_clips)} emoji reactions")
 
-        # Композитуємо відео з субтитрами
-        final_video = CompositeVideoClip([video] + subtitle_clips)
+        # Композитуємо все разом
+        final_video = CompositeVideoClip(all_clips)
 
         return final_video
 
@@ -363,18 +655,21 @@ def add_intro_subtitles(intro_video, intro_text):
             print("⚠️ Не вдалося створити timeline для інтро")
             return intro_video
 
-        # Створюємо анімовані субтитри для інтро
-        subtitle_clips = create_simple_animated_subtitles(
+        all_clips = [intro_video]
+
+        # Додаємо субтитри (з вибраним стилем)
+        subtitle_clips = apply_subtitle_style(
             words_timeline,
             intro_video.w,
             intro_video.h,
-            intro_video.duration
+            style=config.SUBTITLE_STYLE
         )
+        all_clips.extend(subtitle_clips)
 
         print(f"✅ Створено {len(subtitle_clips)} subtitle clips для інтро")
 
         # Композитуємо інтро з субтитрами
-        final_intro = CompositeVideoClip([intro_video] + subtitle_clips)
+        final_intro = CompositeVideoClip(all_clips)
 
         return final_intro
 
