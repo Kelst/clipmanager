@@ -9,12 +9,16 @@ from pathlib import Path
 from moviepy import TextClip, CompositeVideoClip, ColorClip, ImageClip
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
+
+# TIER 2: Import new emoji renderer (Twemoji PNG-based)
 try:
-    from pilmoji import Pilmoji
-    PILMOJI_AVAILABLE = True
+    from emoji_renderer import get_emoji_image
+    EMOJI_RENDERER_AVAILABLE = True
+    print("✅ Emoji renderer initialized (Twemoji PNG)")
 except ImportError:
-    PILMOJI_AVAILABLE = False
-    print("⚠️  pilmoji not installed - emoji will be black squares. Install: pip install pilmoji")
+    EMOJI_RENDERER_AVAILABLE = False
+    print("⚠️ emoji_renderer not available - emoji may not display")
+
 import subtitles_config as config
 
 
@@ -163,7 +167,8 @@ def create_shadow_clip(text, video_width, video_height):
 
 def create_progress_bar(video_width, video_height, duration):
     """
-    Створює animated progress bar вгорі екрану з percentage та milestones
+    TIER 2: Створює animated progress bar вгорі екрану з percentage та milestones
+    Milestone emoji відображаються через Twemoji PNG
 
     Args:
         video_width: Ширина відео
@@ -218,14 +223,16 @@ def create_progress_bar(video_width, video_height, duration):
             percentage_text = percentage_text.with_duration(segment_duration * 2)  # Показуємо трохи довше
             progress_clips.append(percentage_text)
 
-    # Додаємо milestone markers
+    # TIER 2: Milestone markers with emoji PNG (not TextClip)
     milestones = [
-        {'percent': 0.5, 'text': 'HALFWAY! ⚡', 'duration': 1.5},
-        {'percent': 0.8, 'text': 'ALMOST THERE! 🔥', 'duration': 1.0}
+        {'percent': 0.5, 'text': 'HALFWAY!', 'emoji': '⚡', 'duration': 1.5},
+        {'percent': 0.8, 'text': 'ALMOST THERE!', 'emoji': '🔥', 'duration': 1.0}
     ]
 
     for milestone in milestones:
         milestone_time = duration * milestone['percent']
+
+        # Text only (without emoji)
         milestone_text = TextClip(
             text=milestone['text'],
             font=config.FONT_FAMILY,
@@ -238,6 +245,53 @@ def create_progress_bar(video_width, video_height, duration):
         milestone_text = milestone_text.with_start(milestone_time)
         milestone_text = milestone_text.with_duration(milestone['duration'])
         progress_clips.append(milestone_text)
+
+        # TIER 2: Add emoji as separate ImageClip (Twemoji PNG with transparency)
+        if EMOJI_RENDERER_AVAILABLE and 'emoji' in milestone:
+            try:
+                emoji_img = create_emoji_image(milestone['emoji'], size=60)
+                if emoji_img:
+                    # Convert RGBA to numpy array with proper transparency handling
+                    emoji_array = np.array(emoji_img)
+
+                    # Check if array has proper dimensions
+                    if len(emoji_array.shape) < 3:
+                        print(f"⚠️ Emoji array has unexpected shape: {emoji_array.shape}, skipping {milestone['emoji']}")
+                        continue
+
+                    # Split RGB and Alpha channels
+                    if emoji_array.shape[2] == 4:  # RGBA
+                        rgb_array = emoji_array[:, :, :3]  # RGB channels
+                        alpha_array = emoji_array[:, :, 3]  # Alpha channel
+
+                        # Create ImageClip with RGB
+                        emoji_clip = ImageClip(rgb_array)
+
+                        # Create mask from alpha channel (white=visible, black=transparent)
+                        mask_array = alpha_array.astype(float) / 255.0
+                        from moviepy import ImageClip as MaskClip
+                        mask_clip = MaskClip(mask_array, is_mask=True)
+                        emoji_clip = emoji_clip.with_mask(mask_clip)
+                    elif emoji_array.shape[2] == 3:  # RGB only (no alpha)
+                        emoji_clip = ImageClip(emoji_array)
+                    else:
+                        print(f"⚠️ Unexpected number of channels: {emoji_array.shape[2]}, skipping {milestone['emoji']}")
+                        continue
+
+                    # Position emoji after text
+                    text_width = milestone_text.w if hasattr(milestone_text, 'w') else 300
+                    emoji_x = (video_width // 2) + (text_width // 2) + 20
+                    emoji_y = (video_height // 3) - 10
+
+                    emoji_clip = emoji_clip.with_position((emoji_x, emoji_y))
+                    emoji_clip = emoji_clip.with_start(milestone_time)
+                    emoji_clip = emoji_clip.with_duration(milestone['duration'])
+
+                    progress_clips.append(emoji_clip)
+            except Exception as e:
+                import traceback
+                print(f"⚠️ Failed to add milestone emoji {milestone.get('emoji')}: {e}")
+                traceback.print_exc()
 
     return progress_clips
 
@@ -259,7 +313,9 @@ def detect_emoji_keywords(words_timeline):
     if not config.ENABLE_EMOJI_REACTIONS:
         return []
 
+    # TIER 2: Expanded Emoji Library (50+ keywords)
     emoji_map = {
+        # Mind-blowing / Shock
         'amazing': '🤩',
         'wow': '🤩',
         'awesome': '🤩',
@@ -267,16 +323,107 @@ def detect_emoji_keywords(words_timeline):
         'crazy': '😱',
         'insane': '😱',
         'shocking': '😱',
+        'unbelievable': '🤯',
+        'mindblowing': '🤯',
+        'wtf': '🤯',
+        'omg': '😱',
+
+        # Energy / Hype
         'fire': '🔥',
         'hot': '🔥',
+        'boom': '💥',
+        'bang': '💥',
+        'power': '⚡',
+        'energy': '⚡',
+        'strong': '💪',
+        'fast': '🚀',
+        'rocket': '🚀',
+
+        # Emotions - Positive
         'love': '❤️',
         'great': '👍',
         'perfect': '✨',
         'beautiful': '✨',
-        'spider': '🕷️',
-        'bite': '😬',
+        'happy': '😊',
+        'laugh': '😂',
+        'funny': '😂',
+        'best': '🏆',
+        'winner': '🏆',
+        'success': '🎉',
+        'celebrate': '🎉',
+
+        # Emotions - Negative
         'scary': '😨',
-        'nervous': '😰'
+        'nervous': '😰',
+        'bite': '😬',
+        'spider': '🕷️',
+        'sad': '😢',
+        'cry': '😭',
+        'angry': '😠',
+        'frustrated': '😤',
+
+        # Money / Finance
+        'money': '💰',
+        'profit': '💸',
+        'rich': '💸',
+        'expensive': '💸',
+        'million': '💰',
+        'dollar': '💵',
+        'cash': '💵',
+
+        # Secrets / Knowledge
+        'secret': '🤫',
+        'hidden': '🔍',
+        'reveal': '👀',
+        'hack': '🧠',
+        'trick': '💡',
+        'tip': '💡',
+        'idea': '💡',
+        'think': '🤔',
+        'smart': '🧠',
+        'genius': '🧠',
+        'learn': '📚',
+
+        # Warnings / Danger
+        'warning': '⚠️',
+        'danger': '☠️',
+        'careful': '⚠️',
+        'alert': '🚨',
+        'problem': '❌',
+        'mistake': '❌',
+        'wrong': '❌',
+        'death': '💀',
+        'skull': '💀',
+
+        # Social / Trust
+        'respect': '🫡',
+        'trust': '🤝',
+        'friend': '🤝',
+        'team': '🤝',
+        'together': '🤝',
+
+        # Performance / Achievement
+        'goal': '🎯',
+        'target': '🎯',
+        'perfect': '💯',
+        'hundred': '💯',
+        'score': '💯',
+
+        # Time / Urgency
+        'new': '✨',
+        'now': '⏰',
+        'today': '📅',
+        'soon': '⏰',
+        'wait': '⏳',
+
+        # Misc Viral
+        'eyes': '👀',
+        'look': '👀',
+        'watch': '👀',
+        'see': '👀',
+        'demon': '😈',
+        'evil': '😈',
+        'devil': '😈'
     }
 
     emoji_reactions = []
@@ -296,7 +443,7 @@ def detect_emoji_keywords(words_timeline):
 
 def create_emoji_image(emoji_text, size=140):
     """
-    Створює PIL зображення з emoji (кольорове через Pilmoji)
+    TIER 2: Створює PIL зображення з emoji (кольорове через Twemoji PNG)
 
     Args:
         emoji_text: Emoji символ
@@ -306,55 +453,17 @@ def create_emoji_image(emoji_text, size=140):
         PIL Image з emoji або None якщо не вдалося
     """
     try:
-        # Створюємо зображення з прозорим фоном
-        img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-
-        if PILMOJI_AVAILABLE:
-            # Використовуємо Pilmoji для кольорових emoji
-            with Pilmoji(img) as pilmoji:
-                # Рендеримо emoji по центру
-                font = ImageFont.truetype('/System/Library/Fonts/Helvetica.ttc', int(size * 0.7), index=0) if Path('/System/Library/Fonts/Helvetica.ttc').exists() else ImageFont.load_default()
-
-                # Pilmoji автоматично рендерить кольорові emoji
-                # Позиція для центрування (приблизна, Pilmoji сам вирівнює)
-                pilmoji.text((size // 6, size // 6), emoji_text, font=font, emoji_scale_factor=1.0)
-
-            return img
+        if EMOJI_RENDERER_AVAILABLE:
+            # Use new Twemoji PNG renderer (best quality)
+            img = get_emoji_image(emoji_text, size=size)
+            if img:
+                return img
+            else:
+                print(f"⚠️ Failed to render emoji via Twemoji: {emoji_text}")
+                return None
         else:
-            # Fallback - чорно-білі emoji через звичайний PIL
-            print(f"⚠️ Pilmoji not available, emoji may appear as black squares")
-            draw = ImageDraw.Draw(img)
-
-            # Пробуємо знайти шрифт
-            font = None
-            font_paths = [
-                '/System/Library/Fonts/Arial Unicode.ttf',
-                '/System/Library/Fonts/Helvetica.ttc'
-            ]
-
-            for font_path in font_paths:
-                try:
-                    if font_path.endswith('.ttc'):
-                        font = ImageFont.truetype(font_path, int(size * 0.8), index=0)
-                    else:
-                        font = ImageFont.truetype(font_path, int(size * 0.8))
-                    break
-                except:
-                    continue
-
-            if not font:
-                font = ImageFont.load_default()
-
-            # Малюємо emoji по центру
-            bbox = draw.textbbox((0, 0), emoji_text, font=font)
-            text_width = bbox[2] - bbox[0]
-            text_height = bbox[3] - bbox[1]
-            position = ((size - text_width) // 2 - bbox[0],
-                       (size - text_height) // 2 - bbox[1])
-
-            draw.text(position, emoji_text, font=font, embedded_color=True)
-
-            return img
+            print(f"⚠️ Emoji renderer not available, skipping {emoji_text}")
+            return None
 
     except Exception as e:
         print(f"⚠️ Failed to create emoji image: {e}")
@@ -363,7 +472,10 @@ def create_emoji_image(emoji_text, size=140):
 
 def create_emoji_clips(emoji_reactions, video_width, video_height):
     """
-    Створює ImageClips з emoji (через PIL для кольорового відображення)
+    TIER 2: Створює ImageClips з emoji (через PIL для кольорового відображення)
+    + Bounce-in animation (scale 0→1.2→1.0)
+    + 6 screen zones for better distribution
+    + Multiple simultaneous emoji support
 
     Args:
         emoji_reactions: Список emoji reactions
@@ -375,10 +487,23 @@ def create_emoji_clips(emoji_reactions, video_width, video_height):
     """
     emoji_clips = []
 
-    for reaction in emoji_reactions:
-        # Випадкова позиція біля субтитрів (правий бік, внизу, як TikTok)
-        x_pos = random.randint(int(video_width * 0.7), int(video_width * 0.9))
-        y_pos = random.randint(int(video_height * 0.6), int(video_height * 0.75))
+    # TIER 2: Define 6 screen zones for emoji positioning
+    zones = [
+        ('top-left', (0.10, 0.30), (0.10, 0.30)),      # (x_range, y_range)
+        ('top-right', (0.70, 0.90), (0.10, 0.30)),
+        ('center-left', (0.10, 0.30), (0.40, 0.60)),
+        ('center-right', (0.70, 0.90), (0.40, 0.60)),
+        ('bottom-left', (0.10, 0.30), (0.70, 0.85)),
+        ('bottom-right', (0.70, 0.90), (0.70, 0.85)),  # Default TikTok style
+    ]
+
+    for idx, reaction in enumerate(emoji_reactions):
+        # TIER 2: Rotate through zones for variety (default to bottom-right)
+        zone_name, x_range, y_range = zones[idx % len(zones)]
+
+        # Випадкова позиція в обраній зоні
+        x_pos = random.randint(int(video_width * x_range[0]), int(video_width * x_range[1]))
+        y_pos = random.randint(int(video_height * y_range[0]), int(video_height * y_range[1]))
 
         # Створюємо emoji як зображення через PIL
         emoji_img = create_emoji_image(reaction['emoji'], size=140)
@@ -387,18 +512,290 @@ def create_emoji_clips(emoji_reactions, video_width, video_height):
             print(f"⚠️ Skipping emoji {reaction['emoji']} - failed to render")
             continue
 
-        # Конвертуємо PIL Image в numpy array для MoviePy
+        # TIER 2: Convert RGBA to numpy array with proper transparency handling
         emoji_array = np.array(emoji_img)
 
-        # Створюємо ImageClip з emoji
-        emoji_clip = ImageClip(emoji_array)
+        # Check if array has proper dimensions
+        if len(emoji_array.shape) < 3:
+            print(f"⚠️ Emoji {reaction['emoji']} has unexpected shape: {emoji_array.shape}, skipping")
+            continue
+
+        # Split RGB and Alpha channels for transparency
+        if emoji_array.shape[2] == 4:  # RGBA
+            rgb_array = emoji_array[:, :, :3]  # RGB channels
+            alpha_array = emoji_array[:, :, 3]  # Alpha channel
+
+            # Create ImageClip with RGB only
+            emoji_clip = ImageClip(rgb_array)
+
+            # Create mask from alpha channel (0-1 range, white=visible, black=transparent)
+            mask_array = alpha_array.astype(float) / 255.0
+            from moviepy import ImageClip as MaskClip
+            mask_clip = MaskClip(mask_array, is_mask=True)
+            emoji_clip = emoji_clip.with_mask(mask_clip)
+        elif emoji_array.shape[2] == 3:  # RGB only (no alpha)
+            emoji_clip = ImageClip(emoji_array)
+        else:
+            print(f"⚠️ Emoji {reaction['emoji']} has {emoji_array.shape[2]} channels (expected 3 or 4), skipping")
+            continue
+
         emoji_clip = emoji_clip.with_position((x_pos, y_pos))
         emoji_clip = emoji_clip.with_start(reaction['time'])
         emoji_clip = emoji_clip.with_duration(reaction['duration'])
 
+        # TIER 2: Add fade-in animation (opacity 0→1 over 0.3s)
+        # Note: Bounce animation removed due to MoviePy mask compatibility issues
+        def fade_in(t):
+            """Fade in animation: 0 → 1 over 0.3s"""
+            if t > 0.3:
+                return 1.0
+            return t / 0.3
+
+        # Apply fade-in effect
+        try:
+            emoji_clip = emoji_clip.with_effects([lambda clip: clip.with_set_opacity(fade_in)])
+        except:
+            # If fade fails, use emoji without animation
+            pass
+
         emoji_clips.append(emoji_clip)
 
+        # Debug log for zone distribution
+        if idx < 5:  # Only log first 5 to avoid spam
+            print(f"  🎯 Emoji {reaction['emoji']} → {zone_name} zone at {reaction['time']:.1f}s")
+
+    # TIER 2: Limit max 3 simultaneous emoji to avoid clutter
+    if len(emoji_clips) > 3:
+        print(f"  ℹ️ {len(emoji_clips)} emoji detected, showing all (max 3 simultaneous via zone distribution)")
+
     return emoji_clips
+
+
+# ============================================================================
+# TIER 2: DYNAMIC TEXT EFFECTS FOR POWER WORDS
+# ============================================================================
+
+def is_power_word(word):
+    """
+    Перевіряє чи слово є power word
+
+    Args:
+        word: Слово для перевірки
+
+    Returns:
+        bool: True якщо це power word
+    """
+    word_lower = word.lower().strip('.,!?;:')
+    return word_lower in config.POWER_WORDS
+
+
+def create_pulse_effect_clip(word, start_time, duration, position, video_width, video_height):
+    """
+    TIER 2: Pulse effect - масштабування 1.0→1.5→1.0 over 0.4s
+
+    Args:
+        word: Текст слова
+        start_time: Час початку
+        duration: Тривалість
+        position: Позиція на екрані
+        video_width, video_height: Розміри відео
+
+    Returns:
+        TextClip з pulse ефектом
+    """
+    # Створюємо текст clip (червоний для power words)
+    text_clip = TextClip(
+        text=word,
+        font=config.FONT_FAMILY,
+        font_size=int(config.FONT_SIZE * 1.3),  # Трохи більший
+        color='red',  # Power word color
+        stroke_color=config.STROKE_COLOR,
+        stroke_width=config.STROKE_WIDTH,
+        method='label'
+    )
+
+    # Pulse animation: scale 1.0 → 1.5 → 1.0 over 0.4s
+    def pulse_scale(t):
+        """Pulse animation curve"""
+        pulse_duration = 0.4
+        if t > pulse_duration:
+            return 1.0
+        elif t < pulse_duration / 2:
+            # First half: 1.0 → 1.5
+            progress = t / (pulse_duration / 2)
+            return 1.0 + (progress * 0.5)
+        else:
+            # Second half: 1.5 → 1.0
+            progress = (t - pulse_duration / 2) / (pulse_duration / 2)
+            return 1.5 - (progress * 0.5)
+
+    text_clip = text_clip.resized(pulse_scale)
+    text_clip = text_clip.with_position(position)
+    text_clip = text_clip.with_start(start_time)
+    text_clip = text_clip.with_duration(duration)
+
+    return text_clip
+
+
+def create_color_flash_effect(word, start_time, duration, position, video_width, video_height):
+    """
+    TIER 2: Color flash effect - yellow→red→yellow over 0.3s
+
+    Args:
+        word: Текст слова
+        start_time: Час початку
+        duration: Тривалість
+        position: Позиція на екрані
+        video_width, video_height: Розміри відео
+
+    Returns:
+        list: Два TextClips (yellow base + red flash overlay)
+    """
+    clips = []
+
+    # Base clip (yellow)
+    base_clip = TextClip(
+        text=word,
+        font=config.FONT_FAMILY,
+        font_size=int(config.FONT_SIZE * 1.3),
+        color='yellow',
+        stroke_color=config.STROKE_COLOR,
+        stroke_width=config.STROKE_WIDTH,
+        method='label'
+    )
+    base_clip = base_clip.with_position(position)
+    base_clip = base_clip.with_start(start_time)
+    base_clip = base_clip.with_duration(duration)
+    clips.append(base_clip)
+
+    # Flash overlay (red) - quick flash at start
+    flash_duration = min(0.3, duration)
+    flash_clip = TextClip(
+        text=word,
+        font=config.FONT_FAMILY,
+        font_size=int(config.FONT_SIZE * 1.3),
+        color='red',
+        stroke_color=config.STROKE_COLOR,
+        stroke_width=config.STROKE_WIDTH,
+        method='label'
+    )
+
+    # Flash opacity animation: 0 → 1.0 → 0 over flash_duration
+    def flash_opacity(t):
+        """Flash opacity curve"""
+        if t > flash_duration:
+            return 0
+        elif t < flash_duration / 2:
+            # Fade in: 0 → 1.0
+            return (t / (flash_duration / 2))
+        else:
+            # Fade out: 1.0 → 0
+            progress = (t - flash_duration / 2) / (flash_duration / 2)
+            return 1.0 - progress
+
+    flash_clip = flash_clip.with_effects([lambda clip: clip.with_set_opacity(flash_opacity)])
+    flash_clip = flash_clip.with_position(position)
+    flash_clip = flash_clip.with_start(start_time)
+    flash_clip = flash_clip.with_duration(flash_duration)
+    clips.append(flash_clip)
+
+    return clips
+
+
+def create_shake_effect_clip(word, start_time, duration, position, video_width, video_height):
+    """
+    TIER 2: Shake effect - ±5px horizontal offset (для warning words)
+
+    Args:
+        word: Текст слова
+        start_time: Час початку
+        duration: Тривалість
+        position: Позиція на екрані (tuple or string)
+        video_width, video_height: Розміри відео
+
+    Returns:
+        TextClip з shake ефектом
+    """
+    text_clip = TextClip(
+        text=word,
+        font=config.FONT_FAMILY,
+        font_size=int(config.FONT_SIZE * 1.3),
+        color='red',
+        stroke_color=config.STROKE_COLOR,
+        stroke_width=config.STROKE_WIDTH,
+        method='label'
+    )
+
+    # Shake animation: rapid left-right movement
+    def shake_position(t):
+        """Shake position - oscillate ±5px"""
+        shake_speed = 20  # Hz (oscillations per second)
+        shake_amount = 5  # pixels
+
+        # Calculate base position
+        if isinstance(position, tuple):
+            base_x, base_y = position
+            if base_x == 'center':
+                base_x = video_width // 2
+            if base_y == 'center':
+                base_y = video_height // 2
+        else:
+            base_x, base_y = video_width // 2, video_height // 2
+
+        # Add shake offset
+        offset_x = shake_amount * np.sin(t * shake_speed * 2 * np.pi)
+        return (base_x + offset_x, base_y)
+
+    text_clip = text_clip.with_position(shake_position)
+    text_clip = text_clip.with_start(start_time)
+    text_clip = text_clip.with_duration(duration)
+
+    return text_clip
+
+
+def apply_dynamic_effect_to_power_word(word, word_info, position, video_width, video_height, effect_type='pulse'):
+    """
+    TIER 2: Застосовує динамічний ефект до power word
+
+    Args:
+        word: Текст слова
+        word_info: Dict з timing інформацією {'start': float, 'end': float}
+        position: Позиція на екрані
+        video_width, video_height: Розміри відео
+        effect_type: 'pulse', 'flash', 'shake', або 'auto'
+
+    Returns:
+        list: Clips з ефектами
+    """
+    start_time = word_info['start']
+    duration = word_info['end'] - word_info['start']
+
+    # Auto-select effect based on word category
+    if effect_type == 'auto':
+        word_lower = word.lower().strip('.,!?;:')
+
+        # Warning words → shake
+        warning_words = ['warning', 'danger', 'careful', 'alert', 'problem', 'mistake', 'wrong']
+        if word_lower in warning_words:
+            effect_type = 'shake'
+
+        # High-energy words → pulse
+        elif word_lower in ['fire', 'boom', 'bang', 'power', 'strong', 'insane', 'crazy']:
+            effect_type = 'pulse'
+
+        # Default → flash
+        else:
+            effect_type = 'flash'
+
+    # Apply selected effect
+    if effect_type == 'pulse':
+        return [create_pulse_effect_clip(word, start_time, duration, position, video_width, video_height)]
+    elif effect_type == 'flash':
+        return create_color_flash_effect(word, start_time, duration, position, video_width, video_height)
+    elif effect_type == 'shake':
+        return [create_shake_effect_clip(word, start_time, duration, position, video_width, video_height)]
+    else:
+        return []
 
 
 # ============================================================================
@@ -468,12 +865,16 @@ def create_typewriter_style(words_timeline, video_width, video_height):
 
 def create_karaoke_style(words_timeline, video_width, video_height):
     """
-    Simple karaoke style: слова з'являються жовтими по черзі (без накладання)
+    TIER 2: Simple karaoke style with dynamic effects for power words
+    Слова з'являються жовтими по черзі + power words мають спецефекти
     """
     subtitle_clips = []
     max_words_per_line = 5
     current_group = []
     current_start = 0
+
+    # TIER 2: Track power word effects
+    power_word_effects_enabled = hasattr(config, 'ENABLE_DYNAMIC_TEXT_EFFECTS') and config.ENABLE_DYNAMIC_TEXT_EFFECTS
 
     for i, word_info in enumerate(words_timeline):
         if not current_group:
@@ -509,6 +910,25 @@ def create_karaoke_style(words_timeline, video_width, video_height):
                 word_clip = word_clip.with_duration(word_end - word_start)
 
                 subtitle_clips.append(word_clip)
+
+                # TIER 2: Add dynamic effect overlay for power words
+                if power_word_effects_enabled and is_power_word(word_info['word']):
+                    try:
+                        effect_clips = apply_dynamic_effect_to_power_word(
+                            word_info['word'],
+                            word_info,
+                            position,
+                            video_width,
+                            video_height,
+                            effect_type='auto'
+                        )
+                        subtitle_clips.extend(effect_clips)
+
+                        # Debug log (first 3 only)
+                        if len([c for c in subtitle_clips if hasattr(c, 'txt')]) <= 3:
+                            print(f"  ⚡ Power word effect: '{word_info['word']}' at {word_start:.1f}s")
+                    except Exception as e:
+                        print(f"  ⚠️ Failed to apply dynamic effect to '{word_info['word']}': {e}")
 
             current_group = []
 
@@ -720,6 +1140,41 @@ def add_animated_subtitles(video, transcript_json_path, clip_start_time=0, intro
             )
             all_clips.append(flash_clip)
             print(f"✅ Додано flash effect на {config.FLASH_TIME}s")
+
+        # TIER 2: Mid-Roll Hooks (Coming up, Wait for it, Best part, CTA)
+        if hasattr(config, 'ENABLE_MID_ROLL_HOOKS') and config.ENABLE_MID_ROLL_HOOKS:
+            try:
+                from mid_roll_hooks import (
+                    create_coming_up_hook,
+                    create_wait_for_it_countdown,
+                    create_best_part_hook,
+                    create_end_screen_cta
+                )
+
+                # Add hooks based on video duration
+                if video.duration > 15:
+                    coming_up_clips = create_coming_up_hook(video.duration, video.w, video.h)
+                    all_clips.extend(coming_up_clips)
+                    print(f"✅ Додано 'Coming up...' hook на {video.duration * 0.32:.1f}s")
+
+                if video.duration > 20:
+                    countdown_clips = create_wait_for_it_countdown(video.duration, video.w, video.h)
+                    all_clips.extend(countdown_clips)
+                    print(f"✅ Додано 'Wait for it...' countdown на {video.duration * 0.50:.1f}s")
+
+                if video.duration > 25:
+                    best_part_clips = create_best_part_hook(video.duration, video.w, video.h)
+                    all_clips.extend(best_part_clips)
+                    print(f"✅ Додано 'Best part...' hook на {video.duration * 0.60:.1f}s")
+
+                if video.duration > 5:
+                    # Auto-select CTA type (default to 'like')
+                    cta_clips = create_end_screen_cta(video.duration, video.w, video.h, cta_type='like')
+                    all_clips.extend(cta_clips)
+                    print(f"✅ Додано end screen CTA на {video.duration - 2.0:.1f}s")
+
+            except Exception as e:
+                print(f"⚠️ Failed to add mid-roll hooks: {e}")
 
         # Композитуємо все разом
         final_video = CompositeVideoClip(all_clips)

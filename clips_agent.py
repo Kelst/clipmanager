@@ -811,7 +811,7 @@ class ClipsAgent:
                     analyzer = SentimentAnalyzer()
 
                     # Аналізуємо текст
-                    sentiment = analyzer.analyze_text(transcript_segment)
+                    sentiment = analyzer.analyze_text_sentiment(transcript_segment)
 
                     # Конвертуємо в mood_data для music_manager
                     mood_data = {

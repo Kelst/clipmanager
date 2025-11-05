@@ -146,6 +146,28 @@ ENABLE_EMOJI_REACTIONS = True  # Emoji reactions в ключові момент�
 ENABLE_THUMBNAIL_GENERATION = True  # Автоматична генерація thumbnails
 ENABLE_BACKGROUND_MUSIC = True      # Фонова музика на основі mood
 
+# TIER 2: Dynamic Text Effects
+ENABLE_DYNAMIC_TEXT_EFFECTS = True  # Pulse, color flash, shake effects для power words
+
+# TIER 2: Mid-Roll Hooks
+ENABLE_MID_ROLL_HOOKS = True  # "Coming up", "Wait for it", "Best part" hooks для retention
+
+# TIER 2: Pacing Analysis
+ENABLE_PACING_ANALYSIS = True  # Energy detection, speed ramping, zoom cuts, B-roll suggestions
+
+# TIER 2: Platform-Specific Duration Optimization
+ENABLE_PLATFORM_OPTIMIZATION = True  # Auto-adjust clip duration based on target platform
+TARGET_PLATFORM = 'youtube_shorts'  # 'tiktok', 'youtube_shorts', 'instagram', 'facebook', 'all'
+
+# Platform duration rules (min, max) in seconds
+PLATFORM_DURATION_RULES = {
+    'tiktok': (7, 15),          # Short, punchy clips with multi-part support
+    'youtube_shorts': (30, 60),  # Full-length viral moments
+    'instagram': (15, 30),       # Trim to core viral content
+    'facebook': (15, 45),        # Moderate length clips
+    'all': (15, 60)              # Universal format (compromise)
+}
+
 # Налаштування фонової музики
 BACKGROUND_MUSIC_MODE = 'auto'  # 'auto' (на основі sentiment), 'upbeat', 'chill', 'epic', 'funny', 'off'
 BACKGROUND_MUSIC_VOLUME = 0.05  # Гучність музики (0.0 - 1.0), рекомендовано 0.05 (5%)
