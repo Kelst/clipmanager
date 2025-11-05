@@ -93,6 +93,7 @@ from moviepy import VideoFileClip, AudioFileClip, CompositeVideoClip
 import subtitles_config
 from animated_subtitles import add_animated_subtitles, add_intro_subtitles
 from content_analyzer import ContentAnalyzer
+from subtitle_translator import translate_transcript, save_translated_transcript
 
 # Add project root to Python path for imports
 project_root = str(Path(__file__).parent)
@@ -449,7 +450,9 @@ class ClipsAgent:
             transcript_path = materials_dir / f"{video_id}_transcript.txt"
             transcript_json_path = materials_dir / f"{video_id}_transcript.json"
 
-            if not transcript_path.exists():
+            # Завантажуємо або створюємо оригінальний transcript
+            import json
+            if not transcript_json_path.exists():
                 cprint(f"🎥 Getting transcript for video ID: {video_id}", "cyan")
 
                 # Use the new API
@@ -458,7 +461,6 @@ class ClipsAgent:
                 transcript = list(transcript_obj)  # Convert to list of snippets
 
                 # Save raw transcript with timestamps for subtitles
-                import json
                 transcript_data = []
                 for entry in transcript:
                     transcript_data.append({
@@ -468,29 +470,33 @@ class ClipsAgent:
                     })
 
                 with open(transcript_json_path, 'w') as f:
-                    json.dump(transcript_data, f, indent=2)
+                    json.dump(transcript_data, f, indent=2, ensure_ascii=False)
 
-                # Just combine the text without timestamps for AI analysis
-                full_text = []
-                for entry in transcript:
-                    text = entry.text.strip()  # Use .text attribute instead of ['text']
-                    text = self.clean_timestamps(text)
-                    if text:  # Only add non-empty lines
-                        full_text.append(text)
-
-                # Join into a single string and clean up any double spaces
-                full_text = ' '.join(full_text)
-                full_text = re.sub(r'\s+', ' ', full_text)
-
-                # Save transcript
-                with open(transcript_path, 'w') as f:
-                    f.write(full_text)
                 cprint("✨ Transcript downloaded and saved!", "green")
-                cprint(f"📝 Cleaned transcript length: {len(full_text)} chars", "cyan")
             else:
                 cprint("✨ Transcript already exists!", "green")
-                with open(transcript_path, 'r') as f:
-                    full_text = f.read()
+                # Завантажуємо існуючий оригінальний transcript
+                with open(transcript_json_path, 'r', encoding='utf-8') as f:
+                    transcript_data = json.load(f)
+
+            # Створюємо full_text для AI аналізу (БЕЗ перекладу - переклад буде для кожного кліпу окремо)
+            full_text = []
+            for entry in transcript_data:
+                text = entry['text'].strip()
+                text = self.clean_timestamps(text)
+                if text:  # Only add non-empty lines
+                    full_text.append(text)
+
+            # Join into a single string and clean up any double spaces
+            full_text = ' '.join(full_text)
+            full_text = re.sub(r'\s+', ' ', full_text)
+
+            # Save combined text file
+            if not transcript_path.exists():
+                with open(transcript_path, 'w', encoding='utf-8') as f:
+                    f.write(full_text)
+
+            cprint(f"📝 Transcript ready: {len(full_text)} chars", "cyan")
             
             # Download thumbnail
             thumbnail_path = materials_dir / f"{video_id}_thumbnail.jpg"
@@ -612,12 +618,53 @@ class ClipsAgent:
             cprint(f"❌ Error merging voice with video: {str(e)}", "red")
             return None
 
-    def add_subtitles_to_video(self, video_path, transcript_json_path, output_path, clip_start_time=0, intro_duration=0):
+    def add_subtitles_to_video(self, video_path, transcript_json_path, output_path, clip_start_time=0, clip_end_time=None, intro_duration=0):
         """Add animated subtitles to video using transcript with timestamps"""
         try:
             cprint("\n📝 Adding animated subtitles to video...", "cyan")
             if intro_duration > 0:
                 cprint(f"   ⏱️ Intro duration: {intro_duration:.2f}s - субтитри почнуться після інтро", "cyan")
+
+            # Завантажуємо оригінальний transcript
+            import json
+            with open(transcript_json_path, 'r', encoding='utf-8') as f:
+                original_transcript = json.load(f)
+
+            # Якщо переклад увімкнений - перекладаємо ТІЛЬКИ сегмент для цього кліпу
+            transcript_to_use = transcript_json_path
+            if subtitles_config.ENABLE_TRANSLATION and subtitles_config.TRANSLATION_TARGET_LANGUAGE != 'original':
+                cprint(f"   🌐 Translating clip segment to {subtitles_config.TRANSLATION_TARGET_LANGUAGE}...", "cyan")
+
+                # Фільтруємо тільки сегменти що входять в timerange кліпу
+                clip_segments = []
+                for entry in original_transcript:
+                    segment_start = entry['start']
+                    segment_end = entry['start'] + entry['duration']
+
+                    # Якщо сегмент перетинається з кліпом
+                    if clip_end_time is None or (segment_start < clip_end_time and segment_end > clip_start_time):
+                        clip_segments.append(entry)
+
+                cprint(f"   📝 Clip segments to translate: {len(clip_segments)}", "cyan")
+
+                if clip_segments:
+                    # Перекладаємо тільки ці сегменти
+                    source_lang = 'auto' if subtitles_config.AUTO_DETECT_SOURCE_LANGUAGE else 'en'
+
+                    translated_segments = translate_transcript(
+                        clip_segments,
+                        target_lang=subtitles_config.TRANSLATION_TARGET_LANGUAGE,
+                        source_lang=source_lang,
+                        model_type=subtitles_config.TRANSLATION_MODEL
+                    )
+
+                    # Зберігаємо як тимчасовий файл
+                    temp_transcript_path = TEMP_DIR / f"temp_translated_{Path(video_path).stem}.json"
+                    with open(temp_transcript_path, 'w', encoding='utf-8') as f:
+                        json.dump(translated_segments, f, ensure_ascii=False, indent=2)
+
+                    transcript_to_use = temp_transcript_path
+                    cprint(f"   ✅ Clip translation complete!", "green")
 
             # Load video
             video = VideoFileClip(str(video_path))
@@ -625,7 +672,7 @@ class ClipsAgent:
             # Add animated subtitles using new module
             final_video = add_animated_subtitles(
                 video,
-                transcript_json_path,
+                transcript_to_use,
                 clip_start_time,
                 intro_duration=intro_duration
             )
@@ -647,6 +694,10 @@ class ClipsAgent:
 
                 if temp_audio_path.exists():
                     temp_audio_path.unlink()
+
+                # Cleanup temp translated transcript if exists
+                if transcript_to_use != transcript_json_path and Path(transcript_to_use).exists():
+                    Path(transcript_to_use).unlink()
 
                 cprint(f"✨ Video with animated subtitles saved to: {output_path}", "green")
                 return True
@@ -692,10 +743,16 @@ class ClipsAgent:
             from thumbnail_generator import ThumbnailGenerator
             from thumbnail_ai_text import generate_viral_thumbnail_text
 
+            # Визначаємо мову для thumbnail тексту
+            thumbnail_lang = 'en'  # За замовчуванням англійська
+            if subtitles_config.ENABLE_TRANSLATION and subtitles_config.TRANSLATION_TARGET_LANGUAGE != 'original':
+                thumbnail_lang = subtitles_config.TRANSLATION_TARGET_LANGUAGE
+
             viral_text = generate_viral_thumbnail_text(
                 content=transcript_segment[:500],
                 platform='youtube_shorts',
                 style='shocking',
+                lang=thumbnail_lang,
                 max_length=35
             )
 
@@ -925,7 +982,7 @@ class ClipsAgent:
                                                     if transcript_json_path.exists():
                                                         temp_subs_path = TEMP_DIR / f"{video_id}_clip_{i}_with_subs.mp4"
                                                         # Pass intro_duration so subtitles start after the voice intro
-                                                        if self.add_subtitles_to_video(output_path, transcript_json_path, temp_subs_path, clip['start_time'], intro_duration=voice_duration):
+                                                        if self.add_subtitles_to_video(output_path, transcript_json_path, temp_subs_path, clip['start_time'], clip['end_time'], intro_duration=voice_duration):
                                                             # Replace output with subtitled version
                                                             import shutil
                                                             shutil.move(str(temp_subs_path), str(output_path))
@@ -956,7 +1013,7 @@ class ClipsAgent:
                                             transcript_json_path = YOUTUBE_MATERIALS_DIR / video_id / f"{video_id}_transcript.json"
                                             if transcript_json_path.exists():
                                                 temp_subs_path = TEMP_DIR / f"{video_id}_clip_{i}_with_subs.mp4"
-                                                if self.add_subtitles_to_video(output_path, transcript_json_path, temp_subs_path, clip['start_time'], intro_duration=0):
+                                                if self.add_subtitles_to_video(output_path, transcript_json_path, temp_subs_path, clip['start_time'], clip['end_time'], intro_duration=0):
                                                     import shutil
                                                     shutil.move(str(temp_subs_path), str(output_path))
                                                     cprint(f"✨ Added subtitles to clip {i}", "green")
@@ -982,7 +1039,7 @@ class ClipsAgent:
                                     transcript_json_path = YOUTUBE_MATERIALS_DIR / video_id / f"{video_id}_transcript.json"
                                     if transcript_json_path.exists():
                                         temp_subs_path = TEMP_DIR / f"{video_id}_clip_{i}_with_subs.mp4"
-                                        if self.add_subtitles_to_video(output_path, transcript_json_path, temp_subs_path, clip['start_time']):
+                                        if self.add_subtitles_to_video(output_path, transcript_json_path, temp_subs_path, clip['start_time'], clip['end_time']):
                                             # Replace output with subtitled version
                                             import shutil
                                             shutil.move(str(temp_subs_path), str(output_path))

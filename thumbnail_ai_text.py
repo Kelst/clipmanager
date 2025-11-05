@@ -64,8 +64,17 @@ def generate_viral_thumbnail_text(
         'en': ['SHOCKING', 'EXPOSED', 'SECRET', 'REVEALED', 'INSANE', 'CRAZY',
                'UNBELIEVABLE', 'MIND-BLOWING', 'VIRAL', 'BANNED', 'FORBIDDEN'],
         'uk': ['ШОКУЮЧЕ', 'РОЗКРИТО', 'СЕКРЕТ', 'БОЖЕВІЛЬНЕ', 'ВІРУСНЕ',
-               'НЕЙМОВІРНО', 'ЗАБОРОНЕНЕ'],
-        'es': ['IMPACTANTE', 'SECRETO', 'REVELADO', 'INCREÍBLE', 'VIRAL']
+               'НЕЙМОВІРНО', 'ЗАБОРОНЕНЕ', 'ПРИГОЛОМШЛИВО', 'ТАЄМНИЦЯ', 'РОЗСЕКРЕЧЕНО'],
+        'pl': ['SZOKUJĄCE', 'UJAWNIONE', 'SEKRET', 'NIESAMOWITE', 'WIRUSOWE',
+               'ZAKAZANE', 'NIEWIARYGODNE'],
+        'ru': ['ШОКИРУЮЩЕЕ', 'РАСКРЫТО', 'СЕКРЕТ', 'НЕВЕРОЯТНО', 'ВИРУСНОЕ',
+               'ЗАПРЕЩЕНО', 'БЕЗУМИЕ'],
+        'es': ['IMPACTANTE', 'SECRETO', 'REVELADO', 'INCREÍBLE', 'VIRAL',
+               'PROHIBIDO', 'LOCURA'],
+        'de': ['SCHOCKIEREND', 'ENTHÜLLT', 'GEHEIM', 'UNGLAUBLICH', 'VIRAL',
+               'VERBOTEN', 'WAHNSINN'],
+        'fr': ['CHOQUANT', 'RÉVÉLÉ', 'SECRET', 'INCROYABLE', 'VIRAL',
+               'INTERDIT', 'FOLIE']
     }
 
     # Шаблони по стилях
@@ -102,9 +111,19 @@ def generate_viral_thumbnail_text(
         ]
     }
 
-    # Вибираємо examples на основі платформи
+    # Вибираємо examples на основі платформи та мови
     if platform == 'youtube':
-        examples = """
+        if lang == 'uk':
+            examples = """
+Examples:
+- "ЦЕ ЗМІНИЛО ВСЕ!"
+- "ВИ НЕ ПОВІРИТЕ ЩО СТАЛОСЯ!"
+- "ШОКУЮЧА ПРАВДА!"
+- "Я СПРОБУВАВ ЦЕ 30 ДНІВ!"
+- "ТАЄМНИЦЯ РОЗКРИТА!"
+"""
+        else:
+            examples = """
 Examples:
 - "I GAVE AWAY $100,000!"
 - "This Changed EVERYTHING!"
@@ -113,46 +132,77 @@ Examples:
 - "I Tried This For 30 Days..."
 """
     elif platform == 'tiktok':
-        examples = """
+        if lang == 'uk':
+            examples = """
 Examples:
-- "WAIT FOR IT... 🤯"
+- "ЗАЧЕКАЙТЕ ДО КІНЦЯ!"
+- "ЦЕ БОЖЕВІЛЛЯ!"
+- "НЕ ТЕ ЩО Я ОЧІКУВАВ!"
+- "ПОДИВІТЬСЯ ДО КІНЦЯ!"
+"""
+        else:
+            examples = """
+Examples:
+- "WAIT FOR IT..."
 - "THIS IS INSANE!"
 - "POV: You discover..."
 - "NOT WHAT I EXPECTED!"
 - "WATCH TILL THE END!"
 """
     elif platform == 'instagram':
-        examples = """
+        if lang == 'uk':
+            examples = """
+Examples:
+- "СЕКРЕТ ПРО ЯКИЙ НЕ ГОВОРЯТЬ!"
+- "ОДИН ТРЮК ЗМІНИВ ВСЕ!"
+- "ВАМ ТРЕБА ЦЕ ПОБАЧИТИ!"
+- "ВІРУСНЕ НЕ ВИПАДКОВО!"
+"""
+        else:
+            examples = """
 Examples:
 - "THE SECRET NOBODY TELLS YOU!"
 - "This ONE Trick..."
-- "GAME CHANGER 💯"
+- "GAME CHANGER!"
 - "You NEED to see this!"
 - "VIRAL FOR A REASON!"
 """
     else:
         examples = ""
 
+    # Mapping мов для промпту
+    lang_names = {
+        'en': 'English',
+        'uk': 'Ukrainian (Українська)',
+        'pl': 'Polish (Polski)',
+        'ru': 'Russian (Русский)',
+        'es': 'Spanish (Español)',
+        'de': 'German (Deutsch)',
+        'fr': 'French (Français)'
+    }
+
+    lang_full = lang_names.get(lang, lang)
+
     prompt = f"""Create a SUPER VIRAL thumbnail text for {platform.upper()}.
 
 Content summary: {content[:300]}
 
 Style: {style}
-Language: {lang}
 Max length: {max_length} characters
 
-Requirements:
-1. MUST be {max_length} characters or less
-2. Use ALL CAPS for emphasis
-3. Must be attention-grabbing and clickbaity
-4. Use power words: {', '.join(power_words.get(lang, power_words['en'])[:5])}
-5. Make it sound VIRAL like MrBeast, MKBHD, or trending TikToks
-6. Keep it SHORT and PUNCHY
-7. NO EMOJIS - use only text and punctuation (!?)
+CRITICAL REQUIREMENTS:
+1. MUST write in {lang_full} language (lang code: {lang})
+2. MUST be {max_length} characters or less
+3. Use ALL CAPS for emphasis
+4. Must be attention-grabbing and clickbaity
+5. Use power words: {', '.join(power_words.get(lang, power_words['en'])[:5])}
+6. Make it sound VIRAL like MrBeast, MKBHD, or trending TikToks
+7. Keep it SHORT and PUNCHY
+8. NO EMOJIS - use only text and punctuation (!?)
 
 {examples}
 
-Generate ONLY ONE line of text, no quotes, no explanation:"""
+Generate ONLY ONE line of text in {lang_full}, no quotes, no explanation:"""
 
     # Спробуємо з AI (пріоритет: Claude → Gemini → Fallback)
     text = None
