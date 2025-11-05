@@ -17,6 +17,50 @@ ENABLE_ANIMATION = True
 SUBTITLES_ON_INTRO = True
 
 # ============================================================================
+# HOOK SYSTEM (Перші 3 секунди - Pattern Interrupt)
+# ============================================================================
+
+# Чи показувати AI-generated hook в перші 2-3 секунди (БЕЗ voice intro)
+ENABLE_HOOK_SUBTITLE = False  # Вимкнено
+
+# Тривалість показу hook (секунди)
+HOOK_DISPLAY_DURATION = 2.5
+
+# Стиль hook субтитрів (більший та яскравіший за звичайні)
+HOOK_FONT_SIZE = 75  # Більший розмір для привернення уваги
+HOOK_TEXT_COLOR = 'white'
+HOOK_HIGHLIGHT_COLOR = 'yellow'  # Або 'red' для агресивнішого стилю
+HOOK_STROKE_WIDTH = 4
+HOOK_POSITION = 'center'  # 'top', 'center', 'bottom'
+
+# Power Words список (підсвічуються окремо)
+POWER_WORDS = [
+    'secret', 'shocking', 'never', 'always', 'must', 'warning',
+    'mistake', 'discover', 'reveal', 'crazy', 'insane', 'amazing',
+    'incredible', 'exposed', 'truth', 'hidden', 'banned'
+]
+
+# Power Word styling (застосовується до слів з POWER_WORDS)
+POWER_WORD_SCALE = 1.3  # Розмір множника (1.3 = на 30% більше)
+POWER_WORD_COLOR = 'red'  # Колір для power words
+
+# ============================================================================
+# FLASH EFFECT (Pattern Interrupt)
+# ============================================================================
+
+# Чи додавати білий flash на початку відео (зупиняє скрол)
+ENABLE_FLASH_EFFECT = True
+
+# Час flash (секунди від початку)
+FLASH_TIME = 0.1
+
+# Тривалість flash (секунди)
+FLASH_DURATION = 0.1
+
+# Колір flash (білий за замовчуванням)
+FLASH_COLOR = (255, 255, 255)  # RGB: білий
+
+# ============================================================================
 # ШРИФТ
 # ============================================================================
 
@@ -36,7 +80,7 @@ HIGHLIGHT_COLOR = 'yellow'  # yellow, orange, lime, cyan, magenta
 
 # Колір обводки (stroke)
 STROKE_COLOR = 'black'
-STROKE_WIDTH = 3
+STROKE_WIDTH = 0  # Вимкнено обводку (тестування)
 
 # Прозорість (0.0 - повністю прозорий, 1.0 - непрозорий)
 TEXT_OPACITY = 1.0
@@ -134,7 +178,7 @@ KEEP_ORIGINAL_TRANSCRIPT = True
 # ============================================================================
 
 # Чи додавати тінь
-ENABLE_SHADOW = True
+ENABLE_SHADOW = False  # Вимкнено для чистого karaoke стилю
 
 # Налаштування тіні
 SHADOW_OFFSET_X = 2  # Зміщення тіні по X

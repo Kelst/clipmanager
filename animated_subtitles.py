@@ -163,7 +163,7 @@ def create_shadow_clip(text, video_width, video_height):
 
 def create_progress_bar(video_width, video_height, duration):
     """
-    Створює animated progress bar вгорі екрану
+    Створює animated progress bar вгорі екрану з percentage та milestones
 
     Args:
         video_width: Ширина відео
@@ -171,12 +171,12 @@ def create_progress_bar(video_width, video_height, duration):
         duration: Тривалість відео
 
     Returns:
-        list: Список clips для progress bar
+        list: Список clips для progress bar з percentage та milestone markers
     """
     if not config.ENABLE_PROGRESS_BAR:
         return []
 
-    bar_height = 6
+    bar_height = 10  # Збільшено з 6px до 10px для кращої видимості
     bar_y = 30  # Відступ від верху
 
     progress_clips = []
@@ -201,6 +201,43 @@ def create_progress_bar(video_width, video_height, duration):
         bar_clip = bar_clip.with_duration(segment_duration)
 
         progress_clips.append(bar_clip)
+
+        # Додаємо percentage text кожні 10 сегментів (кожні ~20% для 50 сегментів)
+        if (i + 1) % 10 == 0 and i > 0:  # 20%, 40%, 60%, 80%, 100%
+            percentage = int(((i + 1) / num_segments) * 100)
+            percentage_text = TextClip(
+                text=f"{percentage}%",
+                font=config.FONT_FAMILY,
+                font_size=16,
+                color='white',
+                stroke_color='black',
+                stroke_width=1
+            )
+            percentage_text = percentage_text.with_position((video_width - 60, bar_y - 8))
+            percentage_text = percentage_text.with_start(segment_start)
+            percentage_text = percentage_text.with_duration(segment_duration * 2)  # Показуємо трохи довше
+            progress_clips.append(percentage_text)
+
+    # Додаємо milestone markers
+    milestones = [
+        {'percent': 0.5, 'text': 'HALFWAY! ⚡', 'duration': 1.5},
+        {'percent': 0.8, 'text': 'ALMOST THERE! 🔥', 'duration': 1.0}
+    ]
+
+    for milestone in milestones:
+        milestone_time = duration * milestone['percent']
+        milestone_text = TextClip(
+            text=milestone['text'],
+            font=config.FONT_FAMILY,
+            font_size=40,
+            color='yellow',
+            stroke_color='black',
+            stroke_width=3
+        )
+        milestone_text = milestone_text.with_position(('center', video_height // 3))
+        milestone_text = milestone_text.with_start(milestone_time)
+        milestone_text = milestone_text.with_duration(milestone['duration'])
+        progress_clips.append(milestone_text)
 
     return progress_clips
 
@@ -671,6 +708,19 @@ def add_animated_subtitles(video, transcript_json_path, clip_start_time=0, intro
                 all_clips.extend(emoji_clips)
                 print(f"✅ Додано {len(emoji_clips)} emoji reactions")
 
+        # 4. Flash Effect (Pattern Interrupt)
+        if config.ENABLE_FLASH_EFFECT:
+            from visual_effects import create_flash_effect
+            flash_clip = create_flash_effect(
+                flash_time=config.FLASH_TIME,
+                duration=config.FLASH_DURATION,
+                video_width=video.w,
+                video_height=video.h,
+                color=config.FLASH_COLOR
+            )
+            all_clips.append(flash_clip)
+            print(f"✅ Додано flash effect на {config.FLASH_TIME}s")
+
         # Композитуємо все разом
         final_video = CompositeVideoClip(all_clips)
 
@@ -759,3 +809,111 @@ def add_intro_subtitles(intro_video, intro_text):
         import traceback
         traceback.print_exc()
         return intro_video
+
+
+def add_hook_subtitle_overlay(video_clip, hook_text):
+    """
+    Додає AI-generated hook як субтитри в перші 2-3 секунди (БЕЗ voice intro)
+
+    Це pattern interrupt для зупинки скрола - великий текст з power word styling
+
+    Args:
+        video_clip: VideoFileClip об'єкт
+        hook_text: AI-generated hook text (2 речення)
+
+    Returns:
+        CompositeVideoClip: Відео з hook субтитрами
+    """
+    try:
+        if not config.ENABLE_HOOK_SUBTITLE or not hook_text:
+            print("ℹ️ Hook subtitles вимкнені або hook text не надано")
+            return video_clip
+
+        print(f"\n🎯 Додаємо hook subtitle: '{hook_text[:50]}...'")
+
+        # Розбиваємо hook на слова
+        words = hook_text.strip().split()
+
+        # Обмежуємо кількість слів (макс 15 для читабельності)
+        MAX_HOOK_WORDS = 15
+        if len(words) > MAX_HOOK_WORDS:
+            words = words[:MAX_HOOK_WORDS]
+            hook_text = ' '.join(words) + '...'
+            print(f"  ⚠️ Hook занадто довгий, обрізано до {MAX_HOOK_WORDS} слів")
+
+        hook_duration = config.HOOK_DISPLAY_DURATION  # 2.5 секунди
+        words_per_second = len(words) / hook_duration
+        print(f"  📊 {len(words)} слів × {1/words_per_second:.2f}s/слово")
+
+        # Генеруємо timeline для hook
+        hook_timeline = []
+        current_time = 0.0
+        word_duration = hook_duration / len(words)  # Рівномірний розподіл
+
+        for word in words:
+            # Перевіряємо чи це power word
+            is_power_word = word.lower().rstrip('.,!?') in config.POWER_WORDS
+
+            hook_timeline.append({
+                'word': word,
+                'start': current_time,
+                'end': current_time + word_duration,
+                'is_power_word': is_power_word
+            })
+            current_time += word_duration
+
+        # Створюємо subtitle clips для hook
+        all_clips = [video_clip]
+
+        for word_info in hook_timeline:
+            word = word_info['word']
+            start = word_info['start']
+            end = word_info['end']
+            is_power = word_info['is_power_word']
+
+            # Визначаємо стиль залежно від power word
+            if is_power:
+                font_size = int(config.HOOK_FONT_SIZE * config.POWER_WORD_SCALE)
+                text_color = config.POWER_WORD_COLOR
+            else:
+                font_size = config.HOOK_FONT_SIZE
+                text_color = config.HOOK_TEXT_COLOR
+
+            # Створюємо TextClip для слова
+            txt_clip = TextClip(
+                text=word,
+                font=config.FONT_FAMILY,
+                font_size=font_size,
+                color=text_color,
+                stroke_color=config.STROKE_COLOR,
+                stroke_width=config.HOOK_STROKE_WIDTH,
+                method='caption',
+                size=(video_clip.w - 100, None)  # Відступи з боків
+            )
+
+            # Позиціонуємо hook
+            if config.HOOK_POSITION == 'center':
+                position = ('center', 'center')
+            elif config.HOOK_POSITION == 'top':
+                position = ('center', config.MARGIN_TOP)
+            else:  # bottom
+                position = ('center', video_clip.h - config.MARGIN_BOTTOM)
+
+            txt_clip = txt_clip.with_position(position)
+            txt_clip = txt_clip.with_start(start).with_duration(end - start)
+
+            # Fade effects не потрібні для hook (швидке з'явлення краще для pattern interrupt)
+            all_clips.append(txt_clip)
+
+        print(f"✅ Створено {len(hook_timeline)} hook subtitle clips ({hook_duration}s)")
+
+        # Композитуємо відео з hook subtitles
+        final_video = CompositeVideoClip(all_clips)
+
+        return final_video
+
+    except Exception as e:
+        print(f"❌ Помилка додавання hook subtitles: {e}")
+        import traceback
+        traceback.print_exc()
+        return video_clip

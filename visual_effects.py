@@ -698,6 +698,74 @@ def analyze_transcript_emotions(transcript: List[Dict]) -> Dict:
     }
 
 
+def create_flash_effect(flash_time: float = 0.1, duration: float = 0.1,
+                       video_width: int = 1080, video_height: int = 1920,
+                       color: tuple = (255, 255, 255)) -> ColorClip:
+    """
+    Створює flash effect (білий спалах) для pattern interrupt
+
+    Це зупиняє скрол користувача - раптовий візуальний стимул
+
+    Args:
+        flash_time: Коли показати flash (секунди від початку)
+        duration: Тривалість flash (секунди, рекомендовано 0.08-0.15)
+        video_width: Ширина відео
+        video_height: Висота відео
+        color: RGB колір flash (255, 255, 255 = білий)
+
+    Returns:
+        ColorClip: Flash ефект
+
+    Usage:
+        flash = create_flash_effect(flash_time=0.1, duration=0.1)
+        final_video = CompositeVideoClip([video, flash])
+    """
+    from moviepy import ColorClip
+
+    # Створюємо білий (або інший колір) кадр
+    flash_clip = ColorClip(
+        size=(video_width, video_height),
+        color=color,
+        duration=duration
+    )
+
+    # Позиціонуємо на початку
+    flash_clip = flash_clip.with_start(flash_time)
+
+    # Для flash effect не потрібен fade - різкий спалах ефективніше для pattern interrupt
+    return flash_clip
+
+
+def create_multiple_flashes(flash_times: List[float], video_width: int = 1080,
+                           video_height: int = 1920) -> List[ColorClip]:
+    """
+    Створює множинні flash effects в різні моменти відео
+
+    Args:
+        flash_times: Список timestamps коли показати flashes
+        video_width: Ширина відео
+        video_height: Висота відео
+
+    Returns:
+        List[ColorClip]: Список flash ефектів
+
+    Usage:
+        flashes = create_multiple_flashes([0.1, 2.5, 5.0])  # 3 flashes
+        final_video = CompositeVideoClip([video] + flashes)
+    """
+    flashes = []
+    for flash_time in flash_times:
+        flash = create_flash_effect(
+            flash_time=flash_time,
+            duration=0.1,
+            video_width=video_width,
+            video_height=video_height
+        )
+        flashes.append(flash)
+
+    return flashes
+
+
 if __name__ == "__main__":
     print("🎨 Visual Effects Module")
     print("=" * 50)

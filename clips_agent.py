@@ -91,7 +91,7 @@ import yt_dlp
 from elevenlabs import ElevenLabs
 from moviepy import VideoFileClip, AudioFileClip, CompositeVideoClip
 import subtitles_config
-from animated_subtitles import add_animated_subtitles, add_intro_subtitles
+from animated_subtitles import add_animated_subtitles, add_intro_subtitles, add_hook_subtitle_overlay
 from content_analyzer import ContentAnalyzer
 from subtitle_translator import translate_transcript, save_translated_transcript
 
@@ -116,7 +116,7 @@ PROCESS_YOUTUBE = True  # Set to True to enable YouTube transcripts + AI analysi
 
 # AI Clip Selection (NEW!)
 USE_AI_CLIP_SELECTION = True  # True = AI finds best moments, False = random selection
-MIN_VIRAL_SCORE = 30.0  # Minimum score (out of 50) for clips to be used
+MIN_VIRAL_SCORE = 36.0  # Minimum score (out of 60, including payoff_quality) for clips to be used
 
 # Subtitles/Captions settings
 # MOVED TO subtitles_config.py for better organization
@@ -1007,6 +1007,33 @@ class ClipsAgent:
                                     cprint("📹 Creating clip without voice intro (ENABLE_VOICE_INTRO=False)...", "cyan")
                                     if self._split_video_ffmpeg(video_path, clip['start_time'], clip['end_time'], output_path):
                                         cprint(f"✨ Created clip {i}: {output_path.name}", "green")
+
+                                        # Add AI-generated hook as subtitle overlay (перші 2-3 секунди)
+                                        if analysis and subtitles_config.ENABLE_HOOK_SUBTITLE:
+                                            cprint("🎯 Adding hook subtitle overlay...", "cyan")
+                                            try:
+                                                video = VideoFileClip(str(output_path))
+                                                video_with_hook = add_hook_subtitle_overlay(video, analysis)
+
+                                                # Зберігаємо відео з hook
+                                                temp_hook_path = TEMP_DIR / f"{video_id}_clip_{i}_with_hook.mp4"
+                                                video_with_hook.write_videofile(
+                                                    str(temp_hook_path),
+                                                    codec='libx264',
+                                                    audio_codec='aac',
+                                                    preset='fast',
+                                                    logger=None
+                                                )
+
+                                                video.close()
+                                                video_with_hook.close()
+
+                                                # Замінюємо оригінальний файл
+                                                import shutil
+                                                shutil.move(str(temp_hook_path), str(output_path))
+                                                cprint(f"✅ Hook subtitle added ({subtitles_config.HOOK_DISPLAY_DURATION}s)", "green")
+                                            except Exception as e:
+                                                cprint(f"⚠️ Failed to add hook subtitle: {e}", "yellow")
 
                                         # Add subtitles if enabled (no intro, so intro_duration=0)
                                         if ADD_SUBTITLES:
